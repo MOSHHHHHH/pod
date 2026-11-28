@@ -80,6 +80,16 @@
       "selected_score": 4286.05,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/46010648886.json"
+    },
+    {
+      "run_id": "46147301157",
+      "generated_at": "2026-11-28T12:59:05.135474+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000804154501",
+      "selected_title": "דני אבדיה במשחקו הגדול ביותר? 🌟 הישראלי בדרך לחמישיות העונה ופורטלנד לא עוצרת! | פרק 288",
+      "selected_score": 6253.1,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/46147301157.json"
     }
   ]
 }
