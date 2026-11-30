@@ -447,6 +447,57 @@
       "base_score": 52.66,
       "total_score": 5266.35,
       "recommended_at": "2026-11-29T13:23:22.567049+00:00"
+    },
+    {
+      "trend": "לינור אברג'יל",
+      "traffic": "500+",
+      "episode_id": "1000721032488",
+      "title": "לינור אברג׳יל - אחת בשביל כולן",
+      "podcast": "הדרך שלה עם חגית פאר",
+      "description": "חגית פאר, יו\"ר נעמת מארחת באולפן את לינור אברג'ל פעילה חברתית בולטת ומובילה בתחום זכויות נשים טרנסיות, מנכ\"לית ומייסדת של \"טרנסיות ישראל\" והאישה הטרנסית הראשונה שהשתלבה בעבודה בכנסת, מה הביא אותה להקים עמותה נפרדת לנשים טרנסיות, ולא להשתלב בארגוני הקשת הטראנסית הקיימים? מה הם האתגרים הייחודיים של אוכלוסיית הטרנסיות בישראל?",
+      "published_at": "2024-11-20T00:00:00Z",
+      "episode_url": "https://podcasts.apple.com/il/podcast/%D7%9C%D7%99%D7%A0%D7%95%D7%A8-%D7%90%D7%91%D7%A8%D7%92-%D7%99%D7%9C-%D7%90%D7%97%D7%AA-%D7%91%D7%A9%D7%91%D7%99%D7%9C-%D7%9B%D7%95%D7%9C%D7%9F/id1763900494?i=1000721032488&uo=4",
+      "feed_url": "https://rss.102fm.co.il/rss-feed/get-feed?category=NAAMAT",
+      "episode_guid": "00f9222e79046dd2e5c32bf9",
+      "audio_url": "https://files102.livecdn.biz/102/getit/NAAMAT/673dfb3c7464384c668fce88.46434.a.mp3",
+      "duration_ms": 1813000,
+      "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/79/ff/5c/79ff5c3b-6ebd-42a4-b7bd-e7a1d4dbcf47/mza_5271002092689996960.jpg/600x600bb.jpg",
+      "relevance": 86.15,
+      "decision_confidence": 0.6693134504899763,
+      "event_currency": 57.64,
+      "release_recency": 0.0,
+      "freshness": 28.82,
+      "popularity": 100.0,
+      "quality": 67.34,
+      "multi_trend": 0.0,
+      "extra_trend_bonus_points": 0.0,
+      "matched_trends": [
+        {
+          "trend": "לינור אברג'יל",
+          "traffic": "500+",
+          "episode_id": "1000721032488",
+          "title": "לינור אברג׳יל - אחת בשביל כולן",
+          "podcast": "הדרך שלה עם חגית פאר",
+          "description": "חגית פאר, יו\"ר נעמת מארחת באולפן את לינור אברג'ל פעילה חברתית בולטת ומובילה בתחום זכויות נשים טרנסיות, מנכ\"לית ומייסדת של \"טרנסיות ישראל\" והאישה הטרנסית הראשונה שהשתלבה בעבודה בכנסת, מה הביא אותה להקים עמותה נפרדת לנשים טרנסיות, ולא להשתלב בארגוני הקשת הטראנסית הקיימים? מה הם האתגרים הייחודיים של אוכלוסיית הטרנסיות בישראל?",
+          "published_at": "2024-11-20T00:00:00Z",
+          "episode_url": "https://podcasts.apple.com/il/podcast/%D7%9C%D7%99%D7%A0%D7%95%D7%A8-%D7%90%D7%91%D7%A8%D7%92-%D7%99%D7%9C-%D7%90%D7%97%D7%AA-%D7%91%D7%A9%D7%91%D7%99%D7%9C-%D7%9B%D7%95%D7%9C%D7%9F/id1763900494?i=1000721032488&uo=4",
+          "feed_url": "https://rss.102fm.co.il/rss-feed/get-feed?category=NAAMAT",
+          "episode_guid": "00f9222e79046dd2e5c32bf9",
+          "audio_url": "https://files102.livecdn.biz/102/getit/NAAMAT/673dfb3c7464384c668fce88.46434.a.mp3",
+          "duration_ms": 1813000,
+          "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/79/ff/5c/79ff5c3b-6ebd-42a4-b7bd-e7a1d4dbcf47/mza_5271002092689996960.jpg/600x600bb.jpg",
+          "relevance": 86.15,
+          "decision_confidence": 0.6693134504899763,
+          "event_currency": 57.64,
+          "release_recency": 0.0,
+          "freshness": 28.82,
+          "popularity": 100.0
+        }
+      ],
+      "repetition_penalty": 0.0,
+      "base_score": 47.46,
+      "total_score": 4745.85,
+      "recommended_at": "2026-11-30T15:26:50.308198+00:00"
     }
   ]
 }

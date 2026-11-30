@@ -100,6 +100,16 @@
       "selected_score": 5266.35,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/46267177229.json"
+    },
+    {
+      "run_id": "46450356471",
+      "generated_at": "2026-11-30T15:26:50.308198+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000721032488",
+      "selected_title": "לינור אברג׳יל - אחת בשביל כולן",
+      "selected_score": 4745.85,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/46450356471.json"
     }
   ]
 }
