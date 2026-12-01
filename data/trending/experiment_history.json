@@ -110,6 +110,16 @@
       "selected_score": 4745.85,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/46450356471.json"
+    },
+    {
+      "run_id": "46761704548",
+      "generated_at": "2026-12-01T22:37:49.518854+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000788626604",
+      "selected_title": "מחצית בשכונה, פרק 60 | יעקב בוזגלו",
+      "selected_score": 5658.2,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/46761704548.json"
     }
   ]
 }
