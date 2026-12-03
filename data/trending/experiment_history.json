@@ -120,6 +120,16 @@
       "selected_score": 5658.2,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/46761704548.json"
+    },
+    {
+      "run_id": "47030496524",
+      "generated_at": "2026-12-03T03:49:04.921652+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000793187590",
+      "selected_title": "פרק 8 | מערך הסייבר של פיקוד העורף",
+      "selected_score": 4323.55,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/47030496524.json"
     }
   ]
 }
