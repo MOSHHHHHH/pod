@@ -130,6 +130,16 @@
       "selected_score": 4323.55,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/47030496524.json"
+    },
+    {
+      "run_id": "47272163820",
+      "generated_at": "2026-12-04T05:13:02.714761+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000551117603",
+      "selected_title": "[משקיעים באקלים] על טכנולוגיות חיזוי מזג אוויר, בטחון אקלימי ולאן הרוח נושבת בעולם הקליימטק | עם שמעון אלקבץ, מנכ״ל Tomorrow.io",
+      "selected_score": 3577.95,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/47272163820.json"
     }
   ]
 }
