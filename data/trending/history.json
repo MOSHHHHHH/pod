@@ -651,6 +651,57 @@
       "base_score": 35.78,
       "total_score": 3577.95,
       "recommended_at": "2026-12-04T05:13:02.714761+00:00"
+    },
+    {
+      "trend": "צ'לסי נגד ליברפול",
+      "traffic": "1000+",
+      "episode_id": "1000395191770",
+      "title": "הפודקסיה- פרמיירה 23 אבי מלר ויואב בורוביץ' -מדברים לקראת ליברפול נגד צ'לסי",
+      "podcast": "פרמיירה",
+      "description": "מלר ובורוביץ' מדברים על ההופעה הסכיזופרנית של ליברפול בסביליה ומביטים לקראת המפגש הגדול מול צ'לסי. חוץ מזה, האם פיוליס צריך להצטרף כעוזר ההגנה של קלופ באנפילד?",
+      "published_at": "2017-11-23T16:37:05Z",
+      "episode_url": "https://podcasts.apple.com/il/podcast/%D7%94%D7%A4%D7%95%D7%93%D7%A7%D7%A1%D7%99%D7%94-%D7%A4%D7%A8%D7%9E%D7%99%D7%99%D7%A8%D7%94-23-%D7%90%D7%91%D7%99-%D7%9E%D7%9C%D7%A8-%D7%95%D7%99%D7%95%D7%90%D7%91-%D7%91%D7%95%D7%A8%D7%95%D7%91%D7%99%D7%A5-%D7%9E%D7%93%D7%91%D7%A8%D7%99%D7%9D-%D7%9C%D7%A7%D7%A8%D7%90%D7%AA/id1244398027?i=1000395191770&uo=4",
+      "feed_url": "https://pinecast.com/feed/premiera",
+      "episode_guid": "ddf5a403-ebf4-4b3e-9d33-0218e551ca05",
+      "audio_url": "https://pinecast.com/listen/22c88ebe-99b1-4817-a6e0-6ec933b4b8f3:acad62bb-cca9-4832-9a64-be25ccf11fdd.mp3?source=rss&ext=asset.mp3",
+      "duration_ms": 2283000,
+      "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/a2/08/0e/a2080eac-5f40-c117-05fe-4d6eb16a634c/mza_12595504139681443196.jpg/600x600bb.jpg",
+      "relevance": 90.33,
+      "decision_confidence": 0.7498297014722829,
+      "event_currency": 4.32,
+      "release_recency": 0.0,
+      "freshness": 2.16,
+      "popularity": 100.0,
+      "quality": 53.27,
+      "multi_trend": 0.0,
+      "extra_trend_bonus_points": 0.0,
+      "matched_trends": [
+        {
+          "trend": "צ'לסי נגד ליברפול",
+          "traffic": "1000+",
+          "episode_id": "1000395191770",
+          "title": "הפודקסיה- פרמיירה 23 אבי מלר ויואב בורוביץ' -מדברים לקראת ליברפול נגד צ'לסי",
+          "podcast": "פרמיירה",
+          "description": "מלר ובורוביץ' מדברים על ההופעה הסכיזופרנית של ליברפול בסביליה ומביטים לקראת המפגש הגדול מול צ'לסי. חוץ מזה, האם פיוליס צריך להצטרף כעוזר ההגנה של קלופ באנפילד?",
+          "published_at": "2017-11-23T16:37:05Z",
+          "episode_url": "https://podcasts.apple.com/il/podcast/%D7%94%D7%A4%D7%95%D7%93%D7%A7%D7%A1%D7%99%D7%94-%D7%A4%D7%A8%D7%9E%D7%99%D7%99%D7%A8%D7%94-23-%D7%90%D7%91%D7%99-%D7%9E%D7%9C%D7%A8-%D7%95%D7%99%D7%95%D7%90%D7%91-%D7%91%D7%95%D7%A8%D7%95%D7%91%D7%99%D7%A5-%D7%9E%D7%93%D7%91%D7%A8%D7%99%D7%9D-%D7%9C%D7%A7%D7%A8%D7%90%D7%AA/id1244398027?i=1000395191770&uo=4",
+          "feed_url": "https://pinecast.com/feed/premiera",
+          "episode_guid": "ddf5a403-ebf4-4b3e-9d33-0218e551ca05",
+          "audio_url": "https://pinecast.com/listen/22c88ebe-99b1-4817-a6e0-6ec933b4b8f3:acad62bb-cca9-4832-9a64-be25ccf11fdd.mp3?source=rss&ext=asset.mp3",
+          "duration_ms": 2283000,
+          "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/a2/08/0e/a2080eac-5f40-c117-05fe-4d6eb16a634c/mza_12595504139681443196.jpg/600x600bb.jpg",
+          "relevance": 90.33,
+          "decision_confidence": 0.7498297014722829,
+          "event_currency": 4.32,
+          "release_recency": 0.0,
+          "freshness": 2.16,
+          "popularity": 100.0
+        }
+      ],
+      "repetition_penalty": 0.0,
+      "base_score": 40.15,
+      "total_score": 4014.6,
+      "recommended_at": "2026-12-05T13:19:38.042261+00:00"
     }
   ]
 }

@@ -140,6 +140,16 @@
       "selected_score": 3577.95,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/47272163820.json"
+    },
+    {
+      "run_id": "47524366388",
+      "generated_at": "2026-12-05T13:19:38.042261+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000395191770",
+      "selected_title": "הפודקסיה- פרמיירה 23 אבי מלר ויואב בורוביץ' -מדברים לקראת ליברפול נגד צ'לסי",
+      "selected_score": 4014.6,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/47524366388.json"
     }
   ]
 }
