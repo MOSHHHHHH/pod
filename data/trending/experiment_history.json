@@ -150,6 +150,16 @@
       "selected_score": 4014.6,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/47524366388.json"
+    },
+    {
+      "run_id": "47655214777",
+      "generated_at": "2026-12-06T13:29:05.719481+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000800449571",
+      "selected_title": "סוף עידן: מי יהיה היורש של ברק בכר בחיפה?",
+      "selected_score": 5618.5,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/47655214777.json"
     }
   ]
 }
