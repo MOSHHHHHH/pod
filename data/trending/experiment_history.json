@@ -160,6 +160,16 @@
       "selected_score": 5618.5,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/47655214777.json"
+    },
+    {
+      "run_id": "47852559325",
+      "generated_at": "2026-12-07T15:19:16.161148+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000776458446",
+      "selected_title": "מה מתרחש במסדרונות השב״כ תחת דוד זיני? - בכיר שב״כ ויוצא סיירת מטכ״ל מיכה קובי",
+      "selected_score": 5126.15,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/47852559325.json"
     }
   ]
 }
