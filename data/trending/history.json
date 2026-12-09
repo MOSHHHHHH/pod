@@ -855,6 +855,57 @@
       "base_score": 56.21,
       "total_score": 5620.7,
       "recommended_at": "2026-12-08T15:29:26.234508+00:00"
+    },
+    {
+      "trend": "קוונטין טרנטינו",
+      "traffic": "2000+",
+      "episode_id": "1000401758307",
+      "title": "קוונטין טרנטינו || הפך את הקיטש לז'אנר מרענן",
+      "podcast": "גיבור תרבות Culture Hero",
+      "description": "המוכר בספריית הוידאו שראה אינספור סרטים, הצליח לנתב את כל הידע הקולנועי ליצירת אפקט קולנועי חדשי הקרוי על שמו. אורח: נחמן אינגבר\nSee omnystudio.com/listener for privacy information.",
+      "published_at": "2017-11-02T11:49:28Z",
+      "episode_url": "https://podcasts.apple.com/il/podcast/%D7%A7%D7%95%D7%95%D7%A0%D7%98%D7%99%D7%9F-%D7%98%D7%A8%D7%A0%D7%98%D7%99%D7%A0%D7%95-%D7%94%D7%A4%D7%9A-%D7%90%D7%AA-%D7%94%D7%A7%D7%99%D7%98%D7%A9-%D7%9C%D7%96%D7%90%D7%A0%D7%A8-%D7%9E%D7%A8%D7%A2%D7%A0%D7%9F/id1201880218?i=1000401758307&uo=4",
+      "feed_url": "https://www.omnycontent.com/d/playlist/23f697a0-7e6a-4e96-a223-a82c00962b12/be7451aa-af23-4698-9ecf-a919008d596b/c900dcc8-f580-4498-a578-a919008d596b/podcast.rss",
+      "episode_guid": "https://ipbc-s.vidnt.com/KanOd_Gibor_Tarbut_17.mp3",
+      "audio_url": "https://traffic.omny.fm/d/clips/23f697a0-7e6a-4e96-a223-a82c00962b12/be7451aa-af23-4698-9ecf-a919008d596b/c836554f-6e81-4679-afe0-a91900b56d50/audio.mp3?utm_source=Podcast&in_playlist=c900dcc8-f580-4498-a578-a919008d596b&t=1531220948",
+      "duration_ms": 3111000,
+      "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts125/v4/c3/4a/97/c34a97cc-6db3-a9d8-2976-40a492d472e3/mza_8211242521449489124.jpg/600x600bb.jpg",
+      "relevance": 96.34,
+      "decision_confidence": 0.884138576846078,
+      "event_currency": 55.69,
+      "release_recency": 0.0,
+      "freshness": 27.84,
+      "popularity": 100.0,
+      "quality": 57.25,
+      "multi_trend": 0.0,
+      "extra_trend_bonus_points": 0.0,
+      "matched_trends": [
+        {
+          "trend": "קוונטין טרנטינו",
+          "traffic": "2000+",
+          "episode_id": "1000401758307",
+          "title": "קוונטין טרנטינו || הפך את הקיטש לז'אנר מרענן",
+          "podcast": "גיבור תרבות Culture Hero",
+          "description": "המוכר בספריית הוידאו שראה אינספור סרטים, הצליח לנתב את כל הידע הקולנועי ליצירת אפקט קולנועי חדשי הקרוי על שמו. אורח: נחמן אינגבר\nSee omnystudio.com/listener for privacy information.",
+          "published_at": "2017-11-02T11:49:28Z",
+          "episode_url": "https://podcasts.apple.com/il/podcast/%D7%A7%D7%95%D7%95%D7%A0%D7%98%D7%99%D7%9F-%D7%98%D7%A8%D7%A0%D7%98%D7%99%D7%A0%D7%95-%D7%94%D7%A4%D7%9A-%D7%90%D7%AA-%D7%94%D7%A7%D7%99%D7%98%D7%A9-%D7%9C%D7%96%D7%90%D7%A0%D7%A8-%D7%9E%D7%A8%D7%A2%D7%A0%D7%9F/id1201880218?i=1000401758307&uo=4",
+          "feed_url": "https://www.omnycontent.com/d/playlist/23f697a0-7e6a-4e96-a223-a82c00962b12/be7451aa-af23-4698-9ecf-a919008d596b/c900dcc8-f580-4498-a578-a919008d596b/podcast.rss",
+          "episode_guid": "https://ipbc-s.vidnt.com/KanOd_Gibor_Tarbut_17.mp3",
+          "audio_url": "https://traffic.omny.fm/d/clips/23f697a0-7e6a-4e96-a223-a82c00962b12/be7451aa-af23-4698-9ecf-a919008d596b/c836554f-6e81-4679-afe0-a91900b56d50/audio.mp3?utm_source=Podcast&in_playlist=c900dcc8-f580-4498-a578-a919008d596b&t=1531220948",
+          "duration_ms": 3111000,
+          "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts125/v4/c3/4a/97/c34a97cc-6db3-a9d8-2976-40a492d472e3/mza_8211242521449489124.jpg/600x600bb.jpg",
+          "relevance": 96.34,
+          "decision_confidence": 0.884138576846078,
+          "event_currency": 55.69,
+          "release_recency": 0.0,
+          "freshness": 27.84,
+          "popularity": 100.0
+        }
+      ],
+      "repetition_penalty": 0.0,
+      "base_score": 49.27,
+      "total_score": 4926.65,
+      "recommended_at": "2026-12-09T17:54:55.741542+00:00"
     }
   ]
 }

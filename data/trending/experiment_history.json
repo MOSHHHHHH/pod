@@ -180,6 +180,16 @@
       "selected_score": 5620.7,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/48094138902.json"
+    },
+    {
+      "run_id": "48367387047",
+      "generated_at": "2026-12-09T17:54:55.741542+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000401758307",
+      "selected_title": "קוונטין טרנטינו || הפך את הקיטש לז'אנר מרענן",
+      "selected_score": 4926.65,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/48367387047.json"
     }
   ]
 }
