@@ -190,6 +190,16 @@
       "selected_score": 4926.65,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/48367387047.json"
+    },
+    {
+      "run_id": "48631055817",
+      "generated_at": "2026-12-10T19:41:24.961293+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000798014943",
+      "selected_title": "עתיקות | עם ח\"כ מאיר פרוש | על ההיסטוריה של אגודת ישראל לדורותיו | פרק 53",
+      "selected_score": 5465.0,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/48631055817.json"
     }
   ]
 }
