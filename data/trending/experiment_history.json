@@ -200,6 +200,16 @@
       "selected_score": 5465.0,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/48631055817.json"
+    },
+    {
+      "run_id": "48873239250",
+      "generated_at": "2026-12-11T20:52:07.893126+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000796430157",
+      "selected_title": "עונה 4, פרק 11 ב (סיום עונה): איתי בן חורין | איך לנהל משבר נכון, ולא לתת לו לנהל אותך",
+      "selected_score": 5782.95,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/48873239250.json"
     }
   ]
 }
