@@ -210,6 +210,16 @@
       "selected_score": 5782.95,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/48873239250.json"
+    },
+    {
+      "run_id": "49017412157",
+      "generated_at": "2026-12-12T19:39:20.304680+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000690475722",
+      "selected_title": "קריסת מערכות- משטרת ישראל בעקבות עידן איתמר בן גביר (ניצב בדימ. דוד צור) [עושים פוליטיקה]",
+      "selected_score": 5167.35,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/49017412157.json"
     }
   ]
 }
