@@ -491,8 +491,9 @@ test('only sustained run failures alert, with a weekly cooldown and reset on suc
   assert.equal(mails.length,2);
 });
 
-function aiFixture() {
-  const env=environment(), {ctx,properties}=env, requests=[], messages=[], results=[];
+function aiFixture(source=processor) {
+  const env=environment({loadProcessor:false}), {ctx,properties}=env, requests=[], messages=[], results=[];
+  vm.runInContext(source,ctx);
   const sys=mockFolder(),queue=[];
   ctx._emailsData={subscriptions:{details:{}}};
   ctx._downloadHistory=[];
@@ -816,3 +817,59 @@ test('public GS loads the production processor twice and announces once',()=>{
   assert.equal(mails.length,1);
   assert.equal(mails[0].subject,'הודעה חשובה מפודקי');
 });
+
+for (const [channel,source] of Object.entries({beta:processor,production:productionSource})) {
+  test(channel+' AI diagnostics preserve status, source and attempt without mail or credentials',()=>{
+    const {ctx,message,run,mails}=aiFixture(source);
+    message('private-message');
+    const statuses=[429,403];
+    ctx.UrlFetchApp.fetch=()=>({getResponseCode:()=>statuses.shift(),getContentText:()=>JSON.stringify({
+      error:{message:'test-key private-message reader@example.test',status:'PERMISSION_DENIED',details:[{reason:'API_KEY_INVALID'}]}
+    })});
+    run();run();
+    let payload;
+    ctx.UrlFetchApp.fetch=(url,options)=>{
+      assert.match(url,/formResponse$/);
+      payload=JSON.parse(options.payload['entry.1201872396']);
+      return {getResponseCode:()=>200,getContentText:()=>'<div class="vHW8K">'};
+    };
+    ctx.podkiFlushErrors();
+    const [a,b]=payload.errors;
+    assert.equal(a.kind,'throttled');
+    assert.equal(b.kind,'authentication');
+    assert.equal(b.context.reason,'API_KEY_INVALID');
+    assert.equal(b.context.httpStatus,403);
+    assert.equal(b.context.stage,'planning');
+    assert.equal(b.context.retryPlanned,true);
+    assert.equal(b.attempt,2);
+    assert.match(b.stack,/aiGemini:/);
+    assert.doesNotMatch(JSON.stringify([a,b]),/test-key|private-message|reader@/);
+    assert.equal(mails.length,0);
+  });
+  test(channel+' fallback failure records both responses and terminal outcome',()=>{
+    const {ctx,message,run,results}=aiFixture(source);
+    message('hello');
+    for(let i=0;i<3;i++){results.push(500,503);run();}
+    const e=ctx.podkiDiagnostic(ctx._podkiErrors[2]);
+    assert.equal(e.context.primaryHttpStatus,500);
+    assert.equal(e.context.httpStatus,503);
+    assert.equal(e.context.model,ctx.PODKI_AI_MODELS[1]);
+    assert.equal(e.kind,'temporary');
+    assert.equal(e.attempt,3);
+    assert.equal(e.outcome,'failed');
+    assert.equal(e.context.retryPlanned,false);
+  });
+  test(channel+' welcome and invalid JSON are classified without leaking payloads',()=>{
+    const {ctx,properties,run,message,results}=aiFixture(source);
+    properties.delete('podki.ai.welcome.v1');
+    results.push(401);run();
+    assert.equal(ctx.podkiDiagnostic(ctx._podkiErrors[0]).context.stage,'welcome');
+    properties.set('podki.ai.welcome.v1','sent');
+    message('hello');
+    ctx.UrlFetchApp.fetch=()=>({getResponseCode:()=>200,getContentText:()=>'private-message'});
+    run();
+    const e=ctx.podkiDiagnostic(ctx._podkiErrors[1]);
+    assert.equal(e.context.reason,'INVALID_JSON');
+    assert.doesNotMatch(JSON.stringify(e),/private-message/);
+  });
+}

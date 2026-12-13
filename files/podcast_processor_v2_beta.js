@@ -2245,6 +2245,14 @@ function podkiDiagnostic(e) {
    'pendingDownloads','completedDownloads'].forEach(function(k) {
     if (Number.isSafeInteger(c[k])) safe[k] = c[k];
   });
+  if (e.operation==='ai_request' || e.operation==='ai_welcome') {
+    if (PODKI_AI_MODELS.includes(c.model)) safe.model=c.model;
+    if (['welcome','input','planning','tool','compose','validate','store','apply','render','send','reload'].includes(c.stage)) safe.stage=c.stage;
+    if (AI_REASONS.includes(c.reason)) safe.reason=c.reason;
+    if (typeof c.retryPlanned==='boolean') safe.retryPlanned=c.retryPlanned;
+    if (Number.isSafeInteger(c.primaryHttpStatus)) safe.primaryHttpStatus=c.primaryHttpStatus;
+    if (AI_REASONS.includes(c.primaryReason)) safe.primaryReason=c.primaryReason;
+  }
   if (typeof c.resumable === 'boolean') safe.resumable = c.resumable;
   if (/^bytes \d+-\d+\/(\d+|\*)$/i.test(c.contentRange)) safe.contentRange = c.contentRange;
   if (c.component === 'loader') safe.component = 'loader';
@@ -3386,7 +3394,7 @@ function podkiAnnouncement() {
   props.setProperty(key,'sent');
 }
 
-function aiWelcome(p,key,own,rss,start) {
+function aiWelcome(p,key,own,rss,start,c) {
   var receipt='podki.ai.welcome.v1';
   if (p.getProperty(receipt)) return;
   var details=_emailsData.subscriptions.details||{};
@@ -3397,11 +3405,13 @@ function aiWelcome(p,key,own,rss,start) {
     contents:[{role:'user',parts:[{text:JSON.stringify({subscriptions:samples,count:rss.length})}]}],
     generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',required:['hello','first','second'],
       properties:{hello:{type:'STRING'},first:{type:'STRING'},second:{type:'STRING'}}}}};
-  var c={key:key,start:start,model:PODKI_AI_MODELS[0]}, out;
+  c=c||{};
+  c.key=key; c.start=start; c.model=PODKI_AI_MODELS[0];
+  var out;
   try {out=aiGemini(c,body);}
   catch(e) {
     if (/429|401|403|deferred/.test(e.message)) throw e;
-    c.model=PODKI_AI_MODELS[1];
+    aiFallback(c,e);
     out=aiGemini(c,body);
   }
   var reply=JSON.parse(out.parts.filter(function(x){return x.text&&!x.thought;}).map(function(x){return x.text;}).join(''));
@@ -3412,10 +3422,12 @@ function aiWelcome(p,key,own,rss,start) {
     'אני בודק בקשות בדרך כלל פעם בשעה. הכפתורים הרגילים תמיד נשארים זמינים.',
     'הודעות לכתובת הזו, כולל הציטוטים שבהן, מועברות לעיבוד ב־Gemini. אין לשלוח לי מפתח או פרטים רגישים.','שלך, פודקי'];
   var title='פודקי | אפשר להתחיל לדבר איתי';
+  c.stage='send';
   podkiSendEmail({to:own,subject:title,body:parts.join('\n\n')+'\n\nהדגמת שיחה\n'+PODKI_CHAT_GIF,podkiDirect:true,
     htmlBody:_emailWrap(title,parts.map(function(t,i){
       return '<p>'+escapeHtml(t)+'</p>'+(i===4?aiConversationDemo(false):'');
     }).join(''))},receipt);
+  c.stage='store';
   p.setProperty(receipt,'sent');
 }
 function aiClean(value,max) {
@@ -3609,15 +3621,67 @@ function aiSchema() {
     type:'OBJECT',required:['type'],properties:{type:{type:'STRING',enum:PODKI_AI_BLOCKS},text:{type:'STRING'},id:{type:'STRING'}}
   }}}};
 }
+// Never export provider text, request bodies or exception messages.
+var AI_REASONS=['API_KEY_INVALID','API_KEY_EXPIRED','API_KEY_SERVICE_BLOCKED','SERVICE_DISABLED',
+  'INVALID_ARGUMENT','UNAUTHENTICATED','PERMISSION_DENIED','NOT_FOUND','RESOURCE_EXHAUSTED',
+  'INTERNAL','UNAVAILABLE','DEADLINE_EXCEEDED','SAFETY','MAX_TOKENS','MALFORMED_FUNCTION_CALL',
+  'RECITATION','BLOCKLIST','PROHIBITED_CONTENT','INVALID_JSON','NO_CONTENT','TIME_BUDGET',
+  'INVALID_REPLY','INVALID_BLOCK','UNKNOWN_TOOL','TOO_MANY_CALLS','CONTEXT_FULL','INVALID_WELCOME',
+  'TYPE_ERROR','REFERENCE_ERROR','HTTP_ERROR','UNEXPECTED'];
+function aiReason(c,e) {
+  if (AI_REASONS.includes(c.reason)) return c.reason;
+  var known={'AI invalid reply':'INVALID_REPLY','AI invalid block':'INVALID_BLOCK','AI unknown tool':'UNKNOWN_TOOL',
+    'AI too many calls':'TOO_MANY_CALLS','AI context full':'CONTEXT_FULL','AI welcome deferred':'INVALID_WELCOME',
+    'AI deferred':'TIME_BUDGET',SyntaxError:'INVALID_JSON',TypeError:'TYPE_ERROR',ReferenceError:'REFERENCE_ERROR'};
+  var reason=known[e.message]||known[e.name];
+  return AI_REASONS.includes(reason)?reason:'UNEXPECTED';
+}
+function aiFallback(c,e) {
+  c.primaryReason=aiReason(c,e);
+  c.primaryHttpStatus=c.httpStatus;
+  c.model=PODKI_AI_MODELS[1];
+  c.reason=c.httpStatus=null;
+}
+function aiReport(c,e,welcome,attempt,retry) {
+  var http=/\bHTTP (\d{3})\b/.exec(String(e.message||''));
+  var status=c.httpStatus || (http?Number(http[1]):undefined);
+  var reason=aiReason(c,e), kind=podkiErrorKind(e);
+  if (status && reason==='UNEXPECTED') reason='HTTP_ERROR';
+  if (kind==='permanent') kind=status===401||status===403||/^API_KEY_/.test(reason)?'authentication':
+    status>=400 && status<500?'request':reason==='TIME_BUDGET'?'temporary':
+    ['INVALID_JSON','INVALID_REPLY','INVALID_BLOCK','NO_CONTENT','INVALID_WELCOME'].includes(reason)?'invalid_response':'unknown';
+  var entry=podkiErrorEntry(welcome?'aiWelcome':'podkiAiMailbox',welcome?'ai_welcome':'ai_request',
+    {message:reason,stack:e.stack,podkiKind:kind},attempt,retry?'deferred':'failed',
+    {stage:c.stage,model:c.model,httpStatus:status,reason:reason,retryPlanned:retry,
+     primaryReason:c.primaryReason,primaryHttpStatus:c.primaryHttpStatus});
+  entry.code=status?'HTTP_'+status:'AI_'+reason;
+  podkiLogErrors([entry]);
+}
 function aiGemini(c,body) {
+  c.reason=c.httpStatus=null;
   if (!hasEnoughTimeForEmails(c.start)) throw Error('AI deferred');
   var res=UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/'+c.model+':generateContent',{
     method:'post',contentType:'application/json',headers:{'x-goog-api-key':c.key},payload:JSON.stringify(body),
     muteHttpExceptions:true,followRedirects:false});
   var code=res.getResponseCode();
-  if (code!==200) throw Error('AI HTTP '+code);
+  if (code!==200) {
+    c.httpStatus=code;
+    c.reason='HTTP_ERROR';
+    try {
+      var failure=JSON.parse(res.getContentText()).error;
+      [failure.status].concat((failure.details||[]).map(function(d){return d.reason;})).forEach(function(r){
+        if (AI_REASONS.includes(r)) c.reason=r;
+      });
+    } catch (ignored) {}
+    throw Error('AI HTTP '+code);
+  }
   var out=JSON.parse(res.getContentText());
-  if (!out.candidates || !out.candidates[0].content) throw Error('AI unavailable');
+  var candidate=out && out.candidates && out.candidates[0];
+  if (!candidate || !candidate.content || !Array.isArray(candidate.content.parts)) {
+    var reason=candidate && candidate.finishReason || out && out.promptFeedback && out.promptFeedback.blockReason;
+    c.reason=AI_REASONS.includes(reason)?reason:'NO_CONTENT';
+    throw Error('AI unavailable');
+  }
   return out.candidates[0].content;
 }
 function aiCompose(c,input) {
@@ -3630,6 +3694,7 @@ function aiCompose(c,input) {
   var contents=[{role:'user',parts:[{text:JSON.stringify({history:history,quoted:input.quote,request:input.text})}]}];
   var declarations=aiDeclarations();
   for (var step=0;step<6;step++) {
+    c.stage='planning';
     var out=aiGemini(c,{systemInstruction:{parts:[{text:prompt}]},contents:contents,
       tools:[{functionDeclarations:declarations}],toolConfig:{functionCallingConfig:{mode:'AUTO'}}});
     var calls=out.parts.filter(function(p){return p.functionCall;});
@@ -3640,9 +3705,10 @@ function aiCompose(c,input) {
       var call=p.functionCall, name=call.name, a=call.args||{}, data;
       if (!declarations.some(function(d){return d.name===name;})) throw Error('AI unknown tool');
       try {
+        c.stage='tool';
         data=name==='finish'?{}:name==='save_episode'||name==='update_subscription_status'?aiStage(c,name,a):aiRead(c,name,a);
       } catch(err) {
-        if (/429/.test(err.message)||podkiIsDeferred(err)) throw Error('AI HTTP 429');
+        if (/429/.test(err.message)||podkiIsDeferred(err)) throw err;
         c.incomplete=true;
         data={error:'Unavailable or invalid reference. Ask for clarification.'};
       }
@@ -3658,10 +3724,12 @@ function aiCompose(c,input) {
     'ActionButton להצעת פעולה על פריט, ActionResult למזהה פעולה, text לטקסט או כותרת. עד 12 רכיבים. '+
     'אל תדווח על ביצוע פעולות בטקסט. המערכת תוסיף סטטוס אמיתי. אם אין מידע אמור זאת.'+
     (c.incomplete?' חלק מהכלים נכשלו. לא יבוצעו פעולות.':'');
+  c.stage='compose';
   var final=aiGemini(c,{systemInstruction:{parts:[{text:instruction}]},
     contents:[{role:'user',parts:[{text:JSON.stringify(contents.map(function(m){return m.parts.map(function(p){
       return p.functionResponse||p.functionCall||p.text;
     });}))}]}],generationConfig:{responseMimeType:'application/json',responseSchema:aiSchema()}});
+  c.stage='validate';
   var doc=JSON.parse(final.parts.filter(function(p){return p.text&&!p.thought;}).map(function(p){return p.text;}).join(''));
   if (!doc.subject || !Array.isArray(doc.blocks)) throw Error('AI invalid reply');
   doc.subject=aiClean(doc.subject,90).replace(/\[AI-[^\]]*\]/gi,'');
@@ -3836,8 +3904,8 @@ function aiHandle(c,msg) {
       try { doc=aiCompose(c,input); }
       catch(e) {
         if (/429|deferred/.test(e.message)||podkiIsDeferred(e)) throw e;
-        if (/HTTP (401|403)/.test(e.message)) throw Error('AI authentication');
-        c.model=PODKI_AI_MODELS[1]; c.plan=[]; c.incomplete=false;
+        if (/HTTP (401|403)/.test(e.message)) throw e;
+        aiFallback(c,e); c.plan=[]; c.incomplete=false;
         doc=aiCompose(c,input);
       }
       // Treat ambiguous matches and commands derived from a quote as proposals.
@@ -3856,21 +3924,26 @@ function aiHandle(c,msg) {
     }
     delete s.pending;
     if (c.confirm) s.pending={code:c.confirm,plan:c.plan,time:Date.now()};
+    c.stage='store';
     s.work={key:key,doc:doc,plan:c.plan,confirm:c.confirm};
     aiCompact(c,doc);
     aiStore(p,c.id,s);
   }
   if (!c.confirm) c.plan.forEach(function(x){
     if (!x.result) {
+      c.stage='apply';
       x.result=aiApply(c,x);
       aiStore(p,c.id,s);
     }
   });
   if (c.plan.length && !c.confirm) _rssList=loadRssList(c.sys);
+  c.stage='render';
   var rendered=aiRender(c,doc);
   var mail={to:c.own,subject:doc.subject,body:rendered.plain,
     htmlBody:rendered.html,replyTo:PODKI_AI_ADDRESS};
+  c.stage='send';
   podkiSendEmail(mail,'ai:'+key);
+  c.stage='store';
   delete s.work;
   s.lastDelivered=key;
   s.turns.push({time:Date.now(),subjectHash:aiSubjectHash(mail.subject),request:input.text.slice(0,400),reply:rendered.plain.slice(0,450),shown:rendered.shown});
@@ -3884,9 +3957,15 @@ function podkiAiMailbox(sys,main,queue,rss,start) {
   if (!hasEnoughTimeForEmails(start)) return;
   var own=Session.getEffectiveUser().getEmail().trim().toLowerCase();
   if (key && !p.getProperty('podki.ai.welcome.v1')) {
-    try { aiWelcome(p,key,own,rss,start); }
+    var welcome={stage:'welcome'}, attemptsKey='podki.ai.welcomeAttempts';
+    try {
+      aiWelcome(p,key,own,rss,start,welcome);
+      if (p.getProperty(attemptsKey)) p.deleteProperty(attemptsKey);
+    }
     catch(e) {
-      podkiRecordError('aiWelcome','ai_welcome',Error(/429/.test(e.message)?'HTTP 429':'Welcome deferred'),'deferred');
+      var attempt=Number(p.getProperty(attemptsKey)||0)+1;
+      aiReport(welcome,e,true,attempt,true);
+      p.setProperty(attemptsKey,String(attempt));
       return;
     }
   }
@@ -3917,19 +3996,22 @@ function podkiAiMailbox(sys,main,queue,rss,start) {
   for(var i=0;i<Math.min(matches.length,3)&&hasEnoughTimeForEmails(start);i++) {
     var msg=matches[i],time=msg.getDate().getTime();
     if (cursor.ids.includes(msg.getId())) continue;
+    var request={stage:'input',props:p,own:own,key:key,sys:sys,main:main,queue:queue,rss:rss,start:start};
     try {
-      aiHandle({props:p,own:own,key:key,sys:sys,main:main,queue:queue,rss:rss,start:start},msg);
+      aiHandle(request,msg);
+      request.stage='reload';
       rss=loadRssList(sys); _rssList=rss;
     } catch(e) {
       // No retries inside this run, no user mail, no message text or credentials in error reports.
-      var limited=/429/.test(e.message);
-      podkiRecordError('podkiAiMailbox','ai_request',Error(limited?'HTTP 429':'AI request deferred'),'deferred');
-      if (limited || /deferred|authentication/.test(e.message) || podkiIsDeferred(e)) return;
-      // A malformed request must not block all subsequent conversations.
+      var defer=/429|deferred|authentication|HTTP (401|403)/.test(e.message) || podkiIsDeferred(e);
       var failure=JSON.parse(p.getProperty('podki.ai.failure')||'{}');
-      var count=failure.id===msg.getId()?failure.count+1:1;
-      p.setProperty('podki.ai.failure',JSON.stringify({id:msg.getId(),count:count}));
-      if (count<3) return;
+      if (failure.id!==msg.getId()) failure={id:msg.getId(),count:0};
+      failure.attempt=(failure.attempt||failure.count)+1;
+      if (!defer) failure.count++;
+      var retry=defer || failure.count<3;
+      aiReport(request,e,false,failure.attempt,retry);
+      p.setProperty('podki.ai.failure',JSON.stringify(failure));
+      if (retry) return;
       podkiSendEmail({to:own,subject:'פודקי | בקשת AI',replyTo:PODKI_AI_ADDRESS,
         body:'לא הצלחתי להשלים את הבקשה. כדאי לבדוק את המצב לפני ניסיון נוסף.',
         htmlBody:_emailWrap('בקשת AI','<p>לא הצלחתי להשלים את הבקשה. כדאי לבדוק את המצב לפני ניסיון נוסף.</p>')},'ai:'+msg.getId());
