@@ -51,9 +51,11 @@ function environment({loadProcessor = true} = {}) {
     },
     releaseLock() { locked = false; }
   };
+  const reports = [];
   const ctx = vm.createContext({
     Logger: {log: value => events.push(value)},
     Utilities: {
+      getUuid: require("node:crypto").randomUUID,
       sleep: value => waits.push(value),
       newBlob: value => ({getBytes: () => [...Buffer.from(String(value), 'utf8')]}),
       computeDigest: (_, value) => createHash('sha256').update(value).digest().toJSON().data,
@@ -67,19 +69,18 @@ function environment({loadProcessor = true} = {}) {
     MailApp: {sendEmail: message => mails.push(message)},
     Session: {getEffectiveUser: () => ({getEmail: () => 'reader@example.test'})},
     ScriptApp: {getOAuthToken: () => 'token'},
-    UrlFetchApp: {}
+    UrlFetchApp: {fetch(url,options) {
+      assert.match(url,/formResponse$/);
+      reports.push(JSON.parse(options.payload['entry.1201872396']));
+      return {getResponseCode:()=>200,getContentText:()=>'/viewform?usp=form_confirm'};
+    }}
   });
   if (loadProcessor) vm.runInContext(processor, ctx);
-  return {ctx, mails, waits, properties, events, lock};
-}
-
-function errors(folder) {
-  const journal = folder.files.find(file => file.name === 'podki_errors.jsonl');
-  return journal?.text.split('\n').filter(Boolean).map(line => JSON.parse(line)) ?? [];
+  return {ctx, reports, mails, waits, properties, events, lock};
 }
 
 test('Drive read and write failures recover in place, with attempts and no error email', () => {
-  const {ctx, mails, waits} = environment(), sys = mockFolder();
+  const {reports, ctx, mails, waits} = environment(), sys = mockFolder();
   const file = sys.createFile('download_history.json', '[]');
   const getBlob = file.getBlob, setContent = file.setContent;
   let reads = 0, writes = 0;
@@ -97,15 +98,15 @@ test('Drive read and write failures recover in place, with attempts and no error
   assert.equal(mails.length, 0);
   assert.equal(sys.files.filter(f => f.name === 'download_history.json').length, 1);
   assert.equal(JSON.parse(file.text).length, 1);
-  const entries = errors(sys);
+  const entries = reports.flatMap(r=>r.errors);
   assert.deepEqual(entries.map(e => [e.operation, e.attempt, e.outcome]), [
     ['read_before_write', 1, 'recovered'], ['set_state_content', 1, 'recovered'], ['set_state_content', 2, 'recovered']
   ]);
-  assert.ok(entries.every(e => e.stack && e.version === '4.0.3' && e.context.file === 'download_history.json'));
+  assert.ok(entries.every(e => e.stack && e.version === '4.0.3-beta' && e.context.file === 'download_history.json'));
 });
 
-test('a persistent failure retries three times and sends one deduplicated alert across runs', () => {
-  const {ctx, mails, waits} = environment(), sys = mockFolder();
+test('a persistent failure retries three times without immediate email', () => {
+  const {reports, ctx, mails, waits} = environment(), sys = mockFolder();
   const file = sys.createFile('download_history.json', '[]');
   file.setContent = () => { throw Error('שגיאת שירות: Drive'); };
   ctx.runPodcastMain = folder => ctx.saveDownloadHistory(folder, [{url: 'episode'}]);
@@ -113,45 +114,55 @@ test('a persistent failure retries three times and sends one deduplicated alert 
   ctx.main(sys, {});
   assert.equal(file.text, '[]');
   assert.deepEqual(waits, [350, 900, 2000, 350, 900, 2000]);
-  assert.equal(mails.length, 1);
-  assert.equal(errors(sys).length, 8);
-  assert.ok(errors(sys).every(e => e.outcome === 'failed'));
+  assert.equal(mails.length, 0);
+  assert.equal(reports.flatMap(r=>r.errors).length, 8);
+  assert.ok(reports.flatMap(r=>r.errors).every(e => e.outcome === 'failed'));
 });
 
-test('Drive error journal failure uses bounded private fallback and drains once Drive returns', () => {
-  const {ctx, properties, mails} = environment(), sys = mockFolder();
-  const make = sys.createFile;
-  sys.createFile = () => { throw Error('Drive service error'); };
+test('unconfirmed form submission is queued privately then drained once', () => {
+  const {reports, ctx, properties, mails} = environment(), sys = mockFolder();
+  const make = ctx.UrlFetchApp.fetch;
+  ctx.UrlFetchApp.fetch = () => ({getResponseCode:()=>200,getContentText:()=>'<form>'});
   const error = new Error('Service error: Bearer xyz API_KEY=private email reader@example.test https://example.test/?token=abc');
   ctx.podkiRecordError('test', 'job', error);
   ctx.podkiFlushErrors(sys);
   assert.equal(mails.length, 0);
   const pending = properties.get('podki.error.pending0');
-  assert.match(pending, /write_error_log/);
+  assert.match(pending, /JOB_TEMPORARY/);
   assert.doesNotMatch(pending, /private|xyz|reader@example.test|example.test|token=abc/);
-  sys.createFile = make;
+  ctx.UrlFetchApp.fetch = make;
   ctx.podkiFlushErrors(sys);
   ctx.podkiFlushErrors(sys);
-  assert.equal(errors(sys).length, 2);
-  assert.equal(properties.size, 0);
-  assert.equal(sys.files.length, 1);
+  assert.equal(reports.flatMap(r=>r.errors).length, 1);
+  assert.equal(properties.has("podki.error.pending0"),false);
+  assert.equal(sys.files.length, 0);
 });
 
-test('Drive journal retains the newest entries and updates the same file past its size limit', () => {
-  const {ctx} = environment(), sys = mockFolder();
-  ctx.PODKI_ERROR_LIMIT = 5000;
-  for (let index = 0; index < 30; index++) {
-    ctx.podkiRecordError('test', 'operation', Error('Service error ' + index));
-    ctx.podkiFlushErrors(sys);
-  }
-  assert.equal(sys.files.length, 1);
-  assert.ok(Buffer.byteLength(sys.files[0].text) <= 5000);
-  assert.equal(errors(sys).at(-1).message, 'Service error 29');
-  assert.ok(errors(sys).length < 30);
+test('range diagnostics exclude free text and runtime stops are counted once',()=>{
+  const {ctx,reports}=environment();
+  ctx.podkiRecordRuntimeLimit('downloadChunked','upload_chunk');
+  ctx.podkiRecordRuntimeLimit('runPodcastMain','download_audio');
+  ctx.podkiRecordError('runPodcastMain','download_audio',Error('HTTP 206 private subject'),'failed',
+    {expectedBytes:15000,receivedBytes:790,difference:14210,url:'private'});
+  ctx.podkiFlushErrors();
+  assert.equal(reports.length,1);
+  assert.equal(reports[0].errors.length,2);
+  assert.equal(reports[0].errors[0].severity,'INFO');
+  assert.equal(reports[0].errors[1].context.difference,14210);
+  assert.doesNotMatch(JSON.stringify(reports),/private/);
+});
+
+test("large reports split into bounded JSON submissions",()=>{
+  const {ctx,reports}=environment();
+  for(let i=0;i<90;i++) ctx.podkiRecordError("test","job"+i,Error("private"));
+  ctx.podkiFlushErrors();
+  assert.ok(reports.length>1);
+  assert.ok(reports.every(r=>Buffer.byteLength(JSON.stringify(r))<25000));
+  assert.equal(reports.flatMap(r=>r.errors).length,90);
 });
 
 test('history failure preserves downloaded state across invocations even if audio is subsequently removed', () => {
-  const {ctx, properties} = environment(), sys = mockFolder();
+  const {reports, ctx, properties} = environment(), sys = mockFolder();
   const feed = 'https://example.test/rss';
   sys.createFile('podcasts.txt', feed + '\n7');
   const item = {url: 'https://example.test/episode.mp3', rssUrl: feed,
@@ -204,7 +215,7 @@ test('state creation rechecks the name after a lost response and untracked dupli
 });
 
 test('mail receipt suppresses resending after an ambiguous delivery and quota rejection permits a later send', () => {
-  const {ctx, mails} = environment();
+  const {reports, ctx, mails} = environment();
   const message = {to: 'reader@example.test', subject: 'Status'};
   let attempts = 0;
   ctx.MailApp.sendEmail = value => {
@@ -226,7 +237,7 @@ test('mail receipt suppresses resending after an ambiguous delivery and quota re
 });
 
 test('quota, permanent failure and runtime exhaustion skip retries; elapsed budget does not break the lock', () => {
-  const {ctx, waits, mails, lock} = environment(), sys = mockFolder();
+  const {reports, ctx, waits, mails, lock} = environment(), sys = mockFolder();
   let inside = 0;
   ctx.runPodcastMain = folder => {
     inside++;
@@ -237,7 +248,7 @@ test('quota, permanent failure and runtime exhaustion skip retries; elapsed budg
   ctx.main(sys, {});
   assert.equal(inside, 1);
   assert.equal(mails.length, 0);
-  assert.equal(errors(sys)[0].outcome, 'deferred');
+  assert.equal(reports.flatMap(r=>r.errors)[0].outcome, 'deferred');
   assert.ok(lock.tryLock());
   lock.releaseLock();
   assert.throws(() => ctx.podkiRetry('test', 'quota', () => { throw Error('Daily quota exceeded'); }),
@@ -248,7 +259,7 @@ test('quota, permanent failure and runtime exhaustion skip retries; elapsed budg
 });
 
 test('HTTP GET retries temporary status and upload probes the session after an ambiguous PUT', () => {
-  const {ctx, waits} = environment();
+  const {reports, ctx, waits} = environment();
   let gets = 0, puts = 0, probes = 0;
   const response = (code, extra = {}) => ({getResponseCode: () => code, ...extra});
   ctx.UrlFetchApp.fetch = (url, options) => {
@@ -271,15 +282,16 @@ test('HTTP GET retries temporary status and upload probes the session after an a
   assert.deepEqual(waits, [350, 350]);
 });
 
-test('updated beta loader recovers from CDN errors and flushes startup attempts to Drive', () => {
-  const {ctx, mails, waits, properties} = environment({loadProcessor: false});
+test('updated beta loader recovers from CDN errors and reports startup attempts to Forms', () => {
+  const {reports, ctx, mails, waits, properties} = environment({loadProcessor: false});
   const sys = mockFolder();
   const main = {getFoldersByName: () => iterator([sys])};
   ctx.DriveApp = {getRootFolder: () => ({getFoldersByName: () => iterator([main])})};
   ctx.ScriptApp.getProjectTriggers = () => [{getUniqueId: () => 'hour'}];
   properties.set('HOURLY_TRIGGER_UID', 'hour');
   let loads = 0;
-  ctx.UrlFetchApp.fetch = () => ({
+  const post = ctx.UrlFetchApp.fetch;
+  ctx.UrlFetchApp.fetch = (url,opt) => url.endsWith("formResponse") ? post(url,opt) : ({
     getResponseCode: () => ++loads === 1 ? 503 : 200,
     getContentText: () => processor + '\nrunPodcastMain = function() { return false; };'
   });
@@ -287,13 +299,13 @@ test('updated beta loader recovers from CDN errors and flushes startup attempts 
   ctx.setUp();
   assert.deepEqual(waits, [350]);
   assert.equal(mails.length, 0);
-  assert.equal(errors(sys)[0].operation, 'load_beta_processor');
-  assert.equal(errors(sys)[0].outcome, 'recovered');
+  assert.equal(reports.flatMap(r=>r.errors)[0].operation, 'load_beta_processor');
+  assert.equal(reports.flatMap(r=>r.errors)[0].outcome, 'recovered');
   assert.equal(properties.has('podki.error.bootstrap'), false);
 });
 
 test('an unreadable or invalid history file is never treated as empty and overwritten', () => {
-  const {ctx, waits} = environment(), sys = mockFolder();
+  const {reports, ctx, waits} = environment(), sys = mockFolder();
   const file = sys.createFile('download_history.json', '{"invalid":true}');
   assert.throws(() => ctx.loadDownloadHistory(sys), /Invalid state structure/);
   assert.equal(file.text, '{"invalid":true}');
@@ -304,7 +316,7 @@ test('an unreadable or invalid history file is never treated as empty and overwr
 });
 
 test('updated loader deduplicates terminal CDN notifications and preserves attempts without Drive', () => {
-  const {ctx, mails, waits, properties} = environment({loadProcessor: false});
+  const {reports, ctx, mails, waits, properties} = environment({loadProcessor: false});
   ctx.UrlFetchApp.fetch = () => ({getResponseCode: () => 503});
   vm.runInContext(loader, ctx);
   ctx.setUp();
@@ -351,7 +363,7 @@ function rotation() {
 
 for (const name of ['emails.json','download_history.json','status_queue.json']) {
   test('rotation preserves legacy and skips unchanged snapshots: '+name, () => {
-    const {ctx,sys,removed} = rotation();
+    const {reports, ctx,sys,removed} = rotation();
     const data = n => name==='emails.json' ? {n} : [n];
     const original = sys.createFile(name,JSON.stringify(data(1)));
     ctx.podkiReadStateFile(sys,name,null,()=>true);
@@ -370,7 +382,7 @@ for (const name of ['emails.json','download_history.json','status_queue.json']) 
 }
 
 test('403 keeps current readable, retries cleanup on next save even when unchanged',()=>{
-  const {ctx,sys,removed,options} = rotation();
+  const {reports, ctx,sys,removed,options} = rotation();
   ctx.saveEmailsData(sys,{n:1});
   options.status=403;
   ctx.saveEmailsData(sys,{n:2});
@@ -386,7 +398,7 @@ test('403 keeps current readable, retries cleanup on next save even when unchang
 test('changed, moved, shared, trashed and foreign generations never receive DELETE',()=>{
   for (const meta of [{parents:['other']},{shared:true},{trashed:true},{ownedByMe:false},
       {mimeType:'application/vnd.google-apps.folder'},{name:'podcasts.txt'},{}]) {
-    const {ctx,sys,removed,options}=rotation();
+    const {reports, ctx,sys,removed,options}=rotation();
     ctx.saveEmailsData(sys,{n:1});
     options.meta=meta;
     if (!Object.keys(meta).length) sys.files[0].text='{"edited":true}';
@@ -397,7 +409,7 @@ test('changed, moved, shared, trashed and foreign generations never receive DELE
 
 test('partial staging and failed publication preserve previous state',()=>{
   for (const failure of ['size','rename']) {
-    const {ctx,sys,removed}=rotation();
+    const {reports, ctx,sys,removed}=rotation();
     ctx.saveEmailsData(sys,{n:1});
     const create=sys.createFile;
     sys.createFile=(name,text)=>{
@@ -413,7 +425,7 @@ test('partial staging and failed publication preserve previous state',()=>{
 });
 
 test('publication interrupted before receipt: choose newest valid state, never delete unknown ID',()=>{
-  const {ctx,sys,removed}=rotation();
+  const {reports, ctx,sys,removed}=rotation();
   ctx.saveEmailsData(sys,{n:1});
   ctx.podkiUserProperties().setProperty=()=>{throw Error('stopped');};
   assert.throws(()=>ctx.saveEmailsData(sys,{n:2}));
@@ -424,7 +436,7 @@ test('publication interrupted before receipt: choose newest valid state, never d
 });
 
 test('ambiguous create response reuses stage and permanent API denial bounds copies',()=>{
-  const {ctx,sys,options}=rotation();
+  const {reports, ctx,sys,options}=rotation();
   const make=sys.createFile;
   let lost=true;
   sys.createFile=(name,text)=>{
@@ -443,8 +455,38 @@ test('ambiguous create response reuses stage and permanent API denial bounds cop
 });
 
 test('no cleanup for arbitrary names or the same ID',()=>{
-  const {ctx,removed}=rotation(), old={id:'a'}, next={id:'b'};
+  const {reports, ctx,removed}=rotation(), old={id:'a'}, next={id:'b'};
   assert.equal(ctx.podkiRemovePrevious('parent','podcasts.txt',old,next),false);
   assert.equal(ctx.podkiRemovePrevious('parent','emails.json',old,old),false);
   assert.deepEqual(removed,[]);
+});
+
+test('only sustained run failures alert, with a weekly cooldown and reset on success', () => {
+  const {ctx,mails} = environment(), sys = mockFolder();
+  let now = Date.now();
+  ctx.Date = class extends Date { static now() { return now; } };
+  const fail = () => { throw Error('Drive unavailable'); };
+  for (const op of ['scan_feed','download_audio','search_apple','process_request_search','send_mail']) {
+    for(let i=0;i<3;i++) {
+      ctx.podkiNotifyFailure(op,Error('failed'));
+      now += 3600000;
+    }
+  }
+  function run(work) {
+    ctx.runPodcastMain = work;
+    ctx.main(sys,{});
+    now += 3600000;
+  }
+  run(fail); run(fail); run(()=>false);
+  run(fail); run(fail);
+  assert.equal(mails.length,0);
+  run(fail);
+  assert.equal(mails.length,1);
+  run(()=>false); run(fail); run(fail); run(fail);
+  assert.equal(mails.length,1);
+  now += 8*86400000;
+  run(fail); run(fail);
+  assert.equal(mails.length,1);
+  run(fail);
+  assert.equal(mails.length,2);
 });
