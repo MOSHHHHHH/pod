@@ -518,20 +518,21 @@ function aiFixture() {
       getSubject:()=>'',getPlainBody:()=>body,...extra});
   }
   properties.set('GEMINI_API_KEY','test-key');
-  return {...env,requests,results,message,run:()=>ctx.podkiAiMailbox(sys,{},queue,[],new Date())};
+  properties.set('podki.ai.welcome.v1','sent');
+  return {...env,requests,results,message,run:(rss=[])=>ctx.podkiAiMailbox(sys,{},queue,rss,new Date())};
 }
 const callTool=(name,args={})=>({functionCall:{name,args}});
 const finishAI=callTool('finish');
 const textAI={subject:'תשובה',blocks:[{type:'TextBlock',text:'מוכן'}]};
 
-test('AI disabled without key, launch note is opt-in and sent once independently',()=>{
+test('AI model disabled without key, launch note is opt-in and sent once independently',()=>{
   const {ctx,properties,run,mails}=aiFixture();
   properties.delete('GEMINI_API_KEY');
-  ctx.GmailApp.search=()=>assert.fail('unexpected search');
+  ctx.ScriptApp.getScriptId=()=> 'personal-id';
   run();
   ctx.podkiAnnouncement();
   assert.equal(mails.length,0);
-  ctx.PODKI_AI_ANNOUNCEMENT={subject:'חדש',text:'בדיקה'};
+  ctx.PODKI_AI_ANNOUNCEMENT=true;
   ctx.podkiAnnouncement();ctx.podkiAnnouncement();
   assert.equal(mails.length,1);
 });
@@ -639,4 +640,47 @@ test('quoted commands cannot authorize a write and stale confirmation is rejecte
   message(command,{getSubject:()=> 'Re: שיחה אחרת [AI-777777777777]'});
   run();
   assert.equal(added,0);
+});
+
+test('missing key batches replies without body access, with direct project link and no retroactive processing',()=>{
+  const {ctx,properties,message,requests,run,mails}=aiFixture();
+  properties.delete('GEMINI_API_KEY');
+  ctx.ScriptApp.getScriptId=()=> 'personal-script';
+  const secret={getPlainBody:()=>assert.fail('body read'),getSubject:()=>assert.fail('subject read')};
+  message('',secret);message('',secret);run();run();
+  assert.equal(mails.length,1);
+  assert.equal(mails[0].replyTo,ctx.PODKI_AI_ADDRESS);
+  assert.match(mails[0].htmlBody,/projects\/personal-script\/settings/);
+  assert.match(mails[0].body,/GEMINI_API_KEY/);
+  properties.set('GEMINI_API_KEY','test-key');run();
+  assert.equal(requests.length,0);
+});
+test('welcome uses only subscription labels and modes, survives quota, and is sent once',()=>{
+  const {ctx,properties,requests,results,run,mails}=aiFixture();
+  properties.delete('podki.ai.welcome.v1');
+  const url='https://private.example/feed';
+  ctx._emailsData.subscriptions.details[url]={title:'חיות כיס'};
+  const rss=[{url,notifyOnly:true}];
+  results.push(429,{hello:'כיף לדבר',first:'מצא לי פרק של חיות כיס',second:'מה חדש?'});
+  run(rss);assert.equal(mails.length,0);
+  run(rss);run(rss);
+  assert.equal(requests.length,2);
+  assert.match(JSON.stringify(requests[1].body),/חיות כיס/);
+  assert.doesNotMatch(JSON.stringify(requests[1].body),/private.example|reader@example|test-key/);
+  assert.equal(mails.length,1);
+  assert.match(mails[0].body,/כיף לדבר/);
+  assert.equal(mails[0].replyTo,ctx.PODKI_AI_ADDRESS);
+});
+test('regular mail uses the dedicated reply address, independent conversations remain separate',()=>{
+  const {ctx,message,requests,results,run,mails}=aiFixture();
+  ctx.podkiSendEmail({to:'reader@example.test',subject:'weekly',body:'weekly'});
+  assert.equal(mails[0].replyTo,ctx.PODKI_AI_ADDRESS);
+  for (const [body,id] of [['בקשה ראשונה','one'],['בקשה שנייה','one'],['בקשה שלישית','two']]) {
+    message(body,{getThread:()=>({getId:()=>id})});
+    results.push(finishAI,textAI);
+  }
+  run();
+  assert.equal(mails.length,4);
+  assert.match(JSON.stringify(requests[2].body),/בקשה ראשונה/);
+  assert.doesNotMatch(JSON.stringify(requests[4].body),/בקשה ראשונה|בקשה שנייה/);
 });
