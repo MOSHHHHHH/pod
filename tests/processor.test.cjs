@@ -16,7 +16,7 @@ function xmlItem(fields={}) {
 function setup(items=[xmlItem()]) {
   const mails=[];
   const ch={getChildText:n=>({title:'ערוץ Test',author:'מחבר'})[n] || '',getChildren:()=>items,getChild:()=>null};
-  const ctx={console,Date,JSON,Math,Utilities:{newBlob:(text,type,name)=>({getBytes:()=>[...Buffer.from(String(text),'utf8')],getDataAsString:()=>String(text),getContentType:()=>type,getName:()=>name})},Logger:{log(){}},MimeType:{PLAIN_TEXT:'text/plain',GOOGLE_DOCS:'docs'},
+  const ctx={console,Date,JSON,Math,Utilities:{getUuid:require('node:crypto').randomUUID,newBlob:(text,type,name)=>({getBytes:()=>[...Buffer.from(String(text),'utf8')],getDataAsString:()=>String(text),getContentType:()=>type,getName:()=>name})},Logger:{log(){}},MimeType:{PLAIN_TEXT:'text/plain',GOOGLE_DOCS:'docs'},
     Session:{getEffectiveUser:()=>({getEmail:()=> 'me@test.invalid'})},
     MailApp:{sendEmail:m=>mails.push(m)},GmailApp:{search:()=>[]},
     UrlFetchApp:{fetch:()=>({getResponseCode:()=>200,getContentText:()=>'<rss/>'})},

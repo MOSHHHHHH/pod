@@ -752,3 +752,67 @@ test('conversation animation is shown once in personal welcome and missing-key g
   assert.ok(mails[1].htmlBody.includes('key-setup.gif'));
   assert.ok(!mails[2].htmlBody.includes('direct-mail.gif'));
 });
+
+const productionSource=readFileSync(join(__dirname,'../files/podcast_processor_v2.js'),'utf8');
+function productionSession(){
+  const env=environment({loadProcessor:false});
+  vm.runInContext(productionSource,env.ctx);
+  env.ctx._emailsData={subscriptions:{details:{}}};
+  env.ctx.GmailApp={search:()=>[]};
+  return env;
+}
+test('public release reserves launch, installation and key welcome once across cleanup and key changes',()=>{
+  const {ctx,mails,properties}=productionSession();
+  assert.equal(ctx.PODKI_VERSION,'4.1.0');
+  ctx.podkiAnnouncement();
+  ctx.sendMissingRssFileEmail();
+  assert.equal(mails.length,2);
+  let calls=0;
+  ctx.aiGemini=()=>{calls++;return {parts:[{text:JSON.stringify({hello:'שלום',first:'א',second:'ב'})}]}};
+  for (const key of ['first','','replacement','replacement']){
+    properties.set('GEMINI_API_KEY',key);
+    for(const k of properties.keys()) if(k.startsWith('podki.mail.')) properties.set(k,'1');
+    ctx.podkiExpireMailReceipts();
+    ctx._emailsData.welcomeDeliveryId=key;
+    ctx.sendMissingRssFileEmail();
+    ctx.podkiAnnouncement();
+    ctx.podkiAiMailbox({}, {}, [], [], new Date());
+  }
+  assert.equal(calls,1);
+  assert.equal(mails.length,3);
+  assert.equal(new Set(mails.map(m=>m.subject)).size,3);
+});
+test('existing beta receipts prevent both public messages',()=>{
+  const {ctx,mails,properties}=productionSession();
+  properties.set('podki.announcement.ai.beta.v1','sent');
+  properties.set('podki.ai.welcome.v1','sent');
+  properties.set('GEMINI_API_KEY','new-key');
+  ctx.aiGemini=()=>assert.fail('duplicate greeting');
+  ctx.podkiAnnouncement();
+  ctx.podkiAiMailbox({}, {}, [], [], new Date());
+  assert.equal(mails.length,0);
+});
+test('public rejected mail can retry but an ambiguous send is never repeated',()=>{
+  const {ctx,mails}=productionSession();
+  ctx.MailApp.getRemainingDailyQuota=()=>0;
+  assert.throws(()=>ctx.podkiAnnouncement());
+  ctx.MailApp.getRemainingDailyQuota=()=>10;
+  ctx.MailApp.sendEmail=m=>{mails.push(m);throw Error('timeout')};
+  ctx.podkiAnnouncement();ctx.podkiAnnouncement();
+  assert.equal(mails.length,1);
+});
+test('public GS loads the production processor twice and announces once',()=>{
+  const {ctx,mails,properties}=environment({loadProcessor:false});
+  const sys=mockFolder(), folder={getFoldersByName:()=>iterator([sys]),getUrl:()=>''};
+  ctx.DriveApp={getRootFolder:()=>({getFoldersByName:()=>iterator([folder])})};
+  ctx.ScriptApp.getProjectTriggers=()=>[{getUniqueId:()=> 'hour'}];
+  properties.set('HOURLY_TRIGGER_UID','hour');
+  ctx.UrlFetchApp.fetch=url=>{
+    assert.ok(url.endsWith('/files/podcast_processor_v2.js'));
+    return {getContentText:()=>productionSource+'\nrunPodcastMain=function(){podkiAnnouncement();return false;};'};
+  };
+  vm.runInContext(readFileSync(join(__dirname,'../files/podcast_v2.gs'),'utf8'),ctx);
+  ctx.setUp();ctx.setUp();
+  assert.equal(mails.length,1);
+  assert.equal(mails[0].subject,'הודעה חשובה מפודקי');
+});
