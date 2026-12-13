@@ -684,3 +684,31 @@ test('regular mail uses the dedicated reply address, independent conversations r
   assert.match(JSON.stringify(requests[2].body),/בקשה ראשונה/);
   assert.doesNotMatch(JSON.stringify(requests[4].body),/בקשה ראשונה|בקשה שנייה/);
 });
+
+test('help tools read the same Hebrew sections as the published manual, with no arbitrary URLs',()=>{
+  const {ctx}=environment();
+  const html=readFileSync(join(__dirname,'../help.htm'),'utf8');
+  const calls=[];
+  ctx.podkiFetch=(_,url)=>{
+    calls.push(url);
+    return {getResponseCode:()=>200,getContentText:()=>html};
+  };
+  const topics=ctx.aiRead({},'get_help_topics',{});
+  assert.equal(topics.length,(html.match(/<section id=/g)||[]).length);
+  assert.ok(topics.every(t=>ctx.aiRead({},'get_help_topic',{topic:t.topic}).content));
+  assert.match(ctx.aiRead({},'get_help_topic',{topic:'gemini'}).content,/GEMINI_API_KEY/);
+  assert.ok(ctx.aiRead({},'get_help_topic',{topic:'https://example.com'}).error);
+  assert.deepEqual(calls,[ctx.PODKI_HELP_URL]);
+  assert.ok(ctx.aiDeclarations().some(d=>d.name==='get_help_topic' && d.parameters.required.includes('topic')));
+});
+test('direct action beside search buttons and Hebrew setup guide with CDN animation',()=>{
+  const {ctx,mails}=aiFixture();
+  ctx.aiGuide('reader@example.test',false,'guide');
+  const html=mails[0].htmlBody;
+  for(const label of ['חפש פרק','חפש ערוץ','שלח מייל ישיר לפודקי','הוספת מאפייני סקריפט','שמירת מאפייני סקריפט','להעתיק ולהדביק','לתחתית הדף']) assert.ok(html.includes(label),label);
+  assert.ok(html.includes('mailto:'+ctx.PODKI_AI_ADDRESS));
+  assert.match(html,/<code[^>]*>GEMINI_API_KEY<\/code>/);
+  assert.match(html,/src="https:\/\/cdn\.jsdelivr\.net\/gh\/MOSHHHHHH\/pod@[a-f0-9]{40}\/assets\/podki\/key-setup.gif"/);
+  assert.doesNotMatch(html,/test-key|Add script property|Save script properties/);
+  assert.match(mails[0].body,/\nGEMINI_API_KEY\n/);
+});
