@@ -3399,7 +3399,7 @@ function aiWelcome(p,key,own,rss,start) {
     'הודעות לכתובת הזו, כולל הציטוטים שבהן, מועברות לעיבוד ב־Gemini. אין לשלוח לי מפתח או פרטים רגישים.','שלך, פודקי'];
   var title='פודקי | אפשר להתחיל לדבר איתי';
   podkiSendEmail({to:own,subject:title,body:parts.join('\n\n'),podkiDirect:true,
-    htmlBody:_emailWrap(title,parts.map(function(t){return '<p>'+escapeHtml(t)+'</p>';}).join('')+aiSetupDemo())},receipt);
+    htmlBody:_emailWrap(title,parts.map(function(t){return '<p>'+escapeHtml(t)+'</p>';}).join(''))},receipt);
   p.setProperty(receipt,'sent');
 }
 function aiClean(value,max) {

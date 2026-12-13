@@ -537,6 +537,7 @@ test('AI model disabled without key, launch note sent once on beta only',()=>{
   ctx.PODKI_VERSION=version;
   ctx.podkiAnnouncement();ctx.podkiAnnouncement();
   assert.equal(mails.length,1);
+  assert.ok(mails[0].htmlBody.includes("key-setup.gif"));
 });
 test('only exact dedicated outgoing mail is read, quoted Podki content stays as context',()=>{
   const {ctx,message,requests,results,run,mails}=aiFixture();
@@ -671,6 +672,7 @@ test('welcome uses only subscription labels and modes, survives quota, and is se
   assert.doesNotMatch(JSON.stringify(requests[1].body),/private.example|reader@example|test-key/);
   assert.equal(mails.length,1);
   assert.match(mails[0].body,/כיף לדבר/);
+  assert.ok(!mails[0].htmlBody.includes("key-setup.gif"));
   assert.equal(mails[0].replyTo,ctx.PODKI_AI_ADDRESS);
 });
 test('regular mail uses the dedicated reply address, independent conversations remain separate',()=>{
