@@ -1,0 +1,38 @@
+name: Gemini synthetic compatibility check
+on:
+  push:
+    branches: ['test/gemini-podki-check']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check structured replies and tool calls with synthetic input
+        env:
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request as u,urllib.error as err
+          key=os.environ['KEY']
+          if not key: raise SystemExit('Missing key')
+          for model in ['gemini-4-hydrogen','gemini-3.5-flash-lite']:
+            for mode in ['json','tool']:
+              tool=mode=='tool'
+              prompt='חפש את הערוץ חיות כיס באמצעות הכלי' if tool else 'החזר את המילה שלום בשדה text'
+              body={'contents':[{'role':'user','parts':[{'text':prompt}]}]}
+              if tool:
+                body['tools']=[{'functionDeclarations':[{'name':'search_channels','description':'Find podcast','parameters':{'type':'OBJECT','properties':{'query':{'type':'STRING'}},'required':['query']}}]}]
+                body['toolConfig']={'functionCallingConfig':{'mode':'ANY'}}
+              else:
+                body['generationConfig']={'responseMimeType':'application/json','responseSchema':{'type':'OBJECT','properties':{'text':{'type':'STRING'}},'required':['text']}}
+              req=u.Request('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':key})
+              try:
+                parts=json.load(u.urlopen(req,timeout=30))['candidates'][0]['content']['parts']
+                ok=any(p.get('functionCall',{}).get('name')=='search_channels' for p in parts) if tool else 'שלום' in json.loads(parts[-1]['text'])['text']
+                print(model,mode,'PASS' if ok else 'INVALID')
+              except err.HTTPError as e:
+                print(model,mode,e.code)
+                if e.code==429: break
+              except Exception: print(model,mode,'unavailable')
+          PY
