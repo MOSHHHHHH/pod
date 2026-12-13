@@ -51,9 +51,11 @@ function environment({loadProcessor = true} = {}) {
     },
     releaseLock() { locked = false; }
   };
+  const reports = [];
   const ctx = vm.createContext({
     Logger: {log: value => events.push(value)},
     Utilities: {
+      getUuid: require("node:crypto").randomUUID,
       sleep: value => waits.push(value),
       newBlob: value => ({getBytes: () => [...Buffer.from(String(value), 'utf8')]}),
       computeDigest: (_, value) => createHash('sha256').update(value).digest().toJSON().data,
@@ -67,19 +69,18 @@ function environment({loadProcessor = true} = {}) {
     MailApp: {sendEmail: message => mails.push(message)},
     Session: {getEffectiveUser: () => ({getEmail: () => 'reader@example.test'})},
     ScriptApp: {getOAuthToken: () => 'token'},
-    UrlFetchApp: {}
+    UrlFetchApp: {fetch(url,options) {
+      assert.match(url,/formResponse$/);
+      reports.push(JSON.parse(options.payload['entry.1201872396']));
+      return {getResponseCode:()=>200,getContentText:()=>'/viewform?usp=form_confirm'};
+    }}
   });
   if (loadProcessor) vm.runInContext(processor, ctx);
-  return {ctx, mails, waits, properties, events, lock};
-}
-
-function errors(folder) {
-  const journal = folder.files.find(file => file.name === 'podki_errors.jsonl');
-  return journal?.text.split('\n').filter(Boolean).map(line => JSON.parse(line)) ?? [];
+  return {ctx, reports, mails, waits, properties, events, lock};
 }
 
 test('Drive read and write failures recover in place, with attempts and no error email', () => {
-  const {ctx, mails, waits} = environment(), sys = mockFolder();
+  const {reports, ctx, mails, waits} = environment(), sys = mockFolder();
   const file = sys.createFile('download_history.json', '[]');
   const getBlob = file.getBlob, setContent = file.setContent;
   let reads = 0, writes = 0;
@@ -97,15 +98,15 @@ test('Drive read and write failures recover in place, with attempts and no error
   assert.equal(mails.length, 0);
   assert.equal(sys.files.filter(f => f.name === 'download_history.json').length, 1);
   assert.equal(JSON.parse(file.text).length, 1);
-  const entries = errors(sys);
+  const entries = reports.flatMap(r=>r.errors);
   assert.deepEqual(entries.map(e => [e.operation, e.attempt, e.outcome]), [
     ['read_before_write', 1, 'recovered'], ['set_state_content', 1, 'recovered'], ['set_state_content', 2, 'recovered']
   ]);
-  assert.ok(entries.every(e => e.stack && e.version === '4.0.3' && e.context.file === 'download_history.json'));
+  assert.ok(entries.every(e => e.stack && e.version === '4.1.0-beta' && e.context.file === 'download_history.json'));
 });
 
-test('a persistent failure retries three times and sends one deduplicated alert across runs', () => {
-  const {ctx, mails, waits} = environment(), sys = mockFolder();
+test('a persistent failure retries three times without immediate email', () => {
+  const {reports, ctx, mails, waits} = environment(), sys = mockFolder();
   const file = sys.createFile('download_history.json', '[]');
   file.setContent = () => { throw Error('שגיאת שירות: Drive'); };
   ctx.runPodcastMain = folder => ctx.saveDownloadHistory(folder, [{url: 'episode'}]);
@@ -113,45 +114,55 @@ test('a persistent failure retries three times and sends one deduplicated alert 
   ctx.main(sys, {});
   assert.equal(file.text, '[]');
   assert.deepEqual(waits, [350, 900, 2000, 350, 900, 2000]);
-  assert.equal(mails.length, 1);
-  assert.equal(errors(sys).length, 8);
-  assert.ok(errors(sys).every(e => e.outcome === 'failed'));
+  assert.equal(mails.length, 0);
+  assert.equal(reports.flatMap(r=>r.errors).length, 8);
+  assert.ok(reports.flatMap(r=>r.errors).every(e => e.outcome === 'failed'));
 });
 
-test('Drive error journal failure uses bounded private fallback and drains once Drive returns', () => {
-  const {ctx, properties, mails} = environment(), sys = mockFolder();
-  const make = sys.createFile;
-  sys.createFile = () => { throw Error('Drive service error'); };
+test('unconfirmed form submission is queued privately then drained once', () => {
+  const {reports, ctx, properties, mails} = environment(), sys = mockFolder();
+  const make = ctx.UrlFetchApp.fetch;
+  ctx.UrlFetchApp.fetch = () => ({getResponseCode:()=>200,getContentText:()=>'<form>'});
   const error = new Error('Service error: Bearer xyz API_KEY=private email reader@example.test https://example.test/?token=abc');
   ctx.podkiRecordError('test', 'job', error);
   ctx.podkiFlushErrors(sys);
   assert.equal(mails.length, 0);
   const pending = properties.get('podki.error.pending0');
-  assert.match(pending, /write_error_log/);
+  assert.match(pending, /JOB_TEMPORARY/);
   assert.doesNotMatch(pending, /private|xyz|reader@example.test|example.test|token=abc/);
-  sys.createFile = make;
+  ctx.UrlFetchApp.fetch = make;
   ctx.podkiFlushErrors(sys);
   ctx.podkiFlushErrors(sys);
-  assert.equal(errors(sys).length, 2);
-  assert.equal(properties.size, 0);
-  assert.equal(sys.files.length, 1);
+  assert.equal(reports.flatMap(r=>r.errors).length, 1);
+  assert.equal(properties.has("podki.error.pending0"),false);
+  assert.equal(sys.files.length, 0);
 });
 
-test('Drive journal retains the newest entries and updates the same file past its size limit', () => {
-  const {ctx} = environment(), sys = mockFolder();
-  ctx.PODKI_ERROR_LIMIT = 5000;
-  for (let index = 0; index < 30; index++) {
-    ctx.podkiRecordError('test', 'operation', Error('Service error ' + index));
-    ctx.podkiFlushErrors(sys);
-  }
-  assert.equal(sys.files.length, 1);
-  assert.ok(Buffer.byteLength(sys.files[0].text) <= 5000);
-  assert.equal(errors(sys).at(-1).message, 'Service error 29');
-  assert.ok(errors(sys).length < 30);
+test('range diagnostics exclude free text and runtime stops are counted once',()=>{
+  const {ctx,reports}=environment();
+  ctx.podkiRecordRuntimeLimit('downloadChunked','upload_chunk');
+  ctx.podkiRecordRuntimeLimit('runPodcastMain','download_audio');
+  ctx.podkiRecordError('runPodcastMain','download_audio',Error('HTTP 206 private subject'),'failed',
+    {expectedBytes:15000,receivedBytes:790,difference:14210,url:'private'});
+  ctx.podkiFlushErrors();
+  assert.equal(reports.length,1);
+  assert.equal(reports[0].errors.length,2);
+  assert.equal(reports[0].errors[0].severity,'INFO');
+  assert.equal(reports[0].errors[1].context.difference,14210);
+  assert.doesNotMatch(JSON.stringify(reports),/private/);
+});
+
+test("large reports split into bounded JSON submissions",()=>{
+  const {ctx,reports}=environment();
+  for(let i=0;i<90;i++) ctx.podkiRecordError("test","job"+i,Error("private"));
+  ctx.podkiFlushErrors();
+  assert.ok(reports.length>1);
+  assert.ok(reports.every(r=>Buffer.byteLength(JSON.stringify(r))<25000));
+  assert.equal(reports.flatMap(r=>r.errors).length,90);
 });
 
 test('history failure preserves downloaded state across invocations even if audio is subsequently removed', () => {
-  const {ctx, properties} = environment(), sys = mockFolder();
+  const {reports, ctx, properties} = environment(), sys = mockFolder();
   const feed = 'https://example.test/rss';
   sys.createFile('podcasts.txt', feed + '\n7');
   const item = {url: 'https://example.test/episode.mp3', rssUrl: feed,
@@ -204,7 +215,7 @@ test('state creation rechecks the name after a lost response and untracked dupli
 });
 
 test('mail receipt suppresses resending after an ambiguous delivery and quota rejection permits a later send', () => {
-  const {ctx, mails} = environment();
+  const {reports, ctx, mails} = environment();
   const message = {to: 'reader@example.test', subject: 'Status'};
   let attempts = 0;
   ctx.MailApp.sendEmail = value => {
@@ -226,7 +237,7 @@ test('mail receipt suppresses resending after an ambiguous delivery and quota re
 });
 
 test('quota, permanent failure and runtime exhaustion skip retries; elapsed budget does not break the lock', () => {
-  const {ctx, waits, mails, lock} = environment(), sys = mockFolder();
+  const {reports, ctx, waits, mails, lock} = environment(), sys = mockFolder();
   let inside = 0;
   ctx.runPodcastMain = folder => {
     inside++;
@@ -237,7 +248,7 @@ test('quota, permanent failure and runtime exhaustion skip retries; elapsed budg
   ctx.main(sys, {});
   assert.equal(inside, 1);
   assert.equal(mails.length, 0);
-  assert.equal(errors(sys)[0].outcome, 'deferred');
+  assert.equal(reports.flatMap(r=>r.errors)[0].outcome, 'deferred');
   assert.ok(lock.tryLock());
   lock.releaseLock();
   assert.throws(() => ctx.podkiRetry('test', 'quota', () => { throw Error('Daily quota exceeded'); }),
@@ -248,7 +259,7 @@ test('quota, permanent failure and runtime exhaustion skip retries; elapsed budg
 });
 
 test('HTTP GET retries temporary status and upload probes the session after an ambiguous PUT', () => {
-  const {ctx, waits} = environment();
+  const {reports, ctx, waits} = environment();
   let gets = 0, puts = 0, probes = 0;
   const response = (code, extra = {}) => ({getResponseCode: () => code, ...extra});
   ctx.UrlFetchApp.fetch = (url, options) => {
@@ -271,15 +282,16 @@ test('HTTP GET retries temporary status and upload probes the session after an a
   assert.deepEqual(waits, [350, 350]);
 });
 
-test('updated beta loader recovers from CDN errors and flushes startup attempts to Drive', () => {
-  const {ctx, mails, waits, properties} = environment({loadProcessor: false});
+test('updated beta loader recovers from CDN errors and reports startup attempts to Forms', () => {
+  const {reports, ctx, mails, waits, properties} = environment({loadProcessor: false});
   const sys = mockFolder();
   const main = {getFoldersByName: () => iterator([sys])};
   ctx.DriveApp = {getRootFolder: () => ({getFoldersByName: () => iterator([main])})};
   ctx.ScriptApp.getProjectTriggers = () => [{getUniqueId: () => 'hour'}];
   properties.set('HOURLY_TRIGGER_UID', 'hour');
   let loads = 0;
-  ctx.UrlFetchApp.fetch = () => ({
+  const post = ctx.UrlFetchApp.fetch;
+  ctx.UrlFetchApp.fetch = (url,opt) => url.endsWith("formResponse") ? post(url,opt) : ({
     getResponseCode: () => ++loads === 1 ? 503 : 200,
     getContentText: () => processor + '\nrunPodcastMain = function() { return false; };'
   });
@@ -287,13 +299,13 @@ test('updated beta loader recovers from CDN errors and flushes startup attempts 
   ctx.setUp();
   assert.deepEqual(waits, [350]);
   assert.equal(mails.length, 0);
-  assert.equal(errors(sys)[0].operation, 'load_beta_processor');
-  assert.equal(errors(sys)[0].outcome, 'recovered');
+  assert.equal(reports.flatMap(r=>r.errors)[0].operation, 'load_beta_processor');
+  assert.equal(reports.flatMap(r=>r.errors)[0].outcome, 'recovered');
   assert.equal(properties.has('podki.error.bootstrap'), false);
 });
 
 test('an unreadable or invalid history file is never treated as empty and overwritten', () => {
-  const {ctx, waits} = environment(), sys = mockFolder();
+  const {reports, ctx, waits} = environment(), sys = mockFolder();
   const file = sys.createFile('download_history.json', '{"invalid":true}');
   assert.throws(() => ctx.loadDownloadHistory(sys), /Invalid state structure/);
   assert.equal(file.text, '{"invalid":true}');
@@ -304,7 +316,7 @@ test('an unreadable or invalid history file is never treated as empty and overwr
 });
 
 test('updated loader deduplicates terminal CDN notifications and preserves attempts without Drive', () => {
-  const {ctx, mails, waits, properties} = environment({loadProcessor: false});
+  const {reports, ctx, mails, waits, properties} = environment({loadProcessor: false});
   ctx.UrlFetchApp.fetch = () => ({getResponseCode: () => 503});
   vm.runInContext(loader, ctx);
   ctx.setUp();
@@ -351,7 +363,7 @@ function rotation() {
 
 for (const name of ['emails.json','download_history.json','status_queue.json']) {
   test('rotation preserves legacy and skips unchanged snapshots: '+name, () => {
-    const {ctx,sys,removed} = rotation();
+    const {reports, ctx,sys,removed} = rotation();
     const data = n => name==='emails.json' ? {n} : [n];
     const original = sys.createFile(name,JSON.stringify(data(1)));
     ctx.podkiReadStateFile(sys,name,null,()=>true);
@@ -370,7 +382,7 @@ for (const name of ['emails.json','download_history.json','status_queue.json']) 
 }
 
 test('403 keeps current readable, retries cleanup on next save even when unchanged',()=>{
-  const {ctx,sys,removed,options} = rotation();
+  const {reports, ctx,sys,removed,options} = rotation();
   ctx.saveEmailsData(sys,{n:1});
   options.status=403;
   ctx.saveEmailsData(sys,{n:2});
@@ -386,7 +398,7 @@ test('403 keeps current readable, retries cleanup on next save even when unchang
 test('changed, moved, shared, trashed and foreign generations never receive DELETE',()=>{
   for (const meta of [{parents:['other']},{shared:true},{trashed:true},{ownedByMe:false},
       {mimeType:'application/vnd.google-apps.folder'},{name:'podcasts.txt'},{}]) {
-    const {ctx,sys,removed,options}=rotation();
+    const {reports, ctx,sys,removed,options}=rotation();
     ctx.saveEmailsData(sys,{n:1});
     options.meta=meta;
     if (!Object.keys(meta).length) sys.files[0].text='{"edited":true}';
@@ -397,7 +409,7 @@ test('changed, moved, shared, trashed and foreign generations never receive DELE
 
 test('partial staging and failed publication preserve previous state',()=>{
   for (const failure of ['size','rename']) {
-    const {ctx,sys,removed}=rotation();
+    const {reports, ctx,sys,removed}=rotation();
     ctx.saveEmailsData(sys,{n:1});
     const create=sys.createFile;
     sys.createFile=(name,text)=>{
@@ -413,7 +425,7 @@ test('partial staging and failed publication preserve previous state',()=>{
 });
 
 test('publication interrupted before receipt: choose newest valid state, never delete unknown ID',()=>{
-  const {ctx,sys,removed}=rotation();
+  const {reports, ctx,sys,removed}=rotation();
   ctx.saveEmailsData(sys,{n:1});
   ctx.podkiUserProperties().setProperty=()=>{throw Error('stopped');};
   assert.throws(()=>ctx.saveEmailsData(sys,{n:2}));
@@ -424,7 +436,7 @@ test('publication interrupted before receipt: choose newest valid state, never d
 });
 
 test('ambiguous create response reuses stage and permanent API denial bounds copies',()=>{
-  const {ctx,sys,options}=rotation();
+  const {reports, ctx,sys,options}=rotation();
   const make=sys.createFile;
   let lost=true;
   sys.createFile=(name,text)=>{
@@ -443,8 +455,262 @@ test('ambiguous create response reuses stage and permanent API denial bounds cop
 });
 
 test('no cleanup for arbitrary names or the same ID',()=>{
-  const {ctx,removed}=rotation(), old={id:'a'}, next={id:'b'};
+  const {reports, ctx,removed}=rotation(), old={id:'a'}, next={id:'b'};
   assert.equal(ctx.podkiRemovePrevious('parent','podcasts.txt',old,next),false);
   assert.equal(ctx.podkiRemovePrevious('parent','emails.json',old,old),false);
   assert.deepEqual(removed,[]);
+});
+
+test('only sustained run failures alert, with a weekly cooldown and reset on success', () => {
+  const {ctx,mails} = environment(), sys = mockFolder();
+  let now = Date.now();
+  ctx.Date = class extends Date { static now() { return now; } };
+  const fail = () => { throw Error('Drive unavailable'); };
+  for (const op of ['scan_feed','download_audio','search_apple','process_request_search','send_mail']) {
+    for(let i=0;i<3;i++) {
+      ctx.podkiNotifyFailure(op,Error('failed'));
+      now += 3600000;
+    }
+  }
+  function run(work) {
+    ctx.runPodcastMain = work;
+    ctx.main(sys,{});
+    now += 3600000;
+  }
+  run(fail); run(fail); run(()=>false);
+  run(fail); run(fail);
+  assert.equal(mails.length,0);
+  run(fail);
+  assert.equal(mails.length,1);
+  run(()=>false); run(fail); run(fail); run(fail);
+  assert.equal(mails.length,1);
+  now += 8*86400000;
+  run(fail); run(fail);
+  assert.equal(mails.length,1);
+  run(fail);
+  assert.equal(mails.length,2);
+});
+
+function aiFixture() {
+  const env=environment(), {ctx,properties}=env, requests=[], messages=[], results=[];
+  const sys=mockFolder(),queue=[];
+  ctx._emailsData={subscriptions:{details:{}}};
+  ctx._downloadHistory=[];
+  ctx.GmailApp={search(query){
+    assert.ok(query.startsWith('in:sent to:'+ctx.PODKI_AI_ADDRESS+' '));
+    return [{getMessages:()=>messages}];
+  }};
+  ctx.loadRssList=()=>[];
+  ctx.UrlFetchApp.fetch=(url,options)=>{
+    assert.match(url,/^https:\/\/generativelanguage\.googleapis\.com\//);
+    assert.equal(options.headers['x-goog-api-key'],'test-key');
+    requests.push({url,body:JSON.parse(options.payload)});
+    const next=results.shift();
+    assert.ok(next);
+    return {getResponseCode:()=>typeof next==='number'?next:200,getContentText:()=>JSON.stringify({
+      candidates:[{content:{role:'model',parts:[next.functionCall?next:{text:JSON.stringify(next)}]}}]
+    })};
+  };
+  function message(body,extra={}) {
+    const id=String(messages.length+1), date=new Date(Date.now()-5000+Number(id));
+    messages.push({getFrom:()=> 'User <reader@example.test>',getTo:()=>ctx.PODKI_AI_ADDRESS,
+      getDate:()=>date,getId:()=>id,isDraft:()=>false,isInTrash:()=>false,getCc:()=>'',getBcc:()=>'',
+      getSubject:()=>'',getPlainBody:()=>body,...extra});
+  }
+  properties.set('GEMINI_API_KEY','test-key');
+  properties.set('podki.ai.welcome.v1','sent');
+  return {...env,requests,results,message,run:(rss=[])=>ctx.podkiAiMailbox(sys,{},queue,rss,new Date())};
+}
+const callTool=(name,args={})=>({functionCall:{name,args}});
+const finishAI=callTool('finish');
+const textAI={subject:'תשובה',blocks:[{type:'TextBlock',text:'מוכן'}]};
+
+test('AI model disabled without key, launch note sent once on beta only',()=>{
+  const {ctx,properties,run,mails}=aiFixture();
+  properties.delete('GEMINI_API_KEY');
+  ctx.ScriptApp.getScriptId=()=> 'personal-id';
+  const version=ctx.PODKI_VERSION;
+  ctx.PODKI_VERSION='4.1.0';
+  run();
+  ctx.podkiAnnouncement();
+  assert.equal(mails.length,0);
+  ctx.PODKI_VERSION=version;
+  ctx.podkiAnnouncement();ctx.podkiAnnouncement();
+  assert.equal(mails.length,1);
+});
+test('only exact dedicated outgoing mail is read, quoted Podki content stays as context',()=>{
+  const {ctx,message,requests,results,run,mails}=aiFixture();
+  for (const extra of [{getTo:()=>ctx.PODKI_AI_ADDRESS+'.example'},{getTo:()=>ctx.CTRL_SUBSCRIBE},
+    {getFrom:()=>'other@example.test'},{getCc:()=>'someone@example.test'},{isDraft:()=>true}]) {
+    message('',{...extra,getPlainBody:()=>assert.fail('other body read')});
+  }
+  message('מה הפרק השני?\n> קטלוג פודקי');
+  results.push(finishAI,textAI);
+  run();run();
+  assert.equal(requests.length,2);
+  const input=JSON.parse(requests[0].body.contents[0].parts[0].text);
+  assert.equal(input.request,'מה הפרק השני?');
+  assert.match(input.quoted,/קטלוג/);
+  assert.equal(mails.length,1);
+  assert.equal(mails[0].replyTo,ctx.PODKI_AI_ADDRESS);
+  assert.match(mails[0].htmlBody,/dir="rtl"/);
+});
+test('429 after planning writes nothing and retries next run, with no duplicate action',()=>{
+  const {ctx,message,requests,results,run,mails}=aiFixture();
+  let added=0;
+  ctx.searchITunesPodcasts=()=>[{title:'חדשות',rssUrl:'https://example.org/podcast'}];
+  ctx.addToPodcastsFile=()=>added++;
+  message('תרשום אותי לחדשות');
+  const plan=[callTool('search_channels',{query:'חדשות'}),callTool('update_subscription_status',{channelId:'ch_1',status:'save'}),finishAI];
+  results.push(...plan,429,...plan,textAI);
+  run();
+  assert.equal(added,0);assert.equal(requests.length,4);assert.equal(mails.length,0);
+  run();run();
+  assert.equal(added,1);assert.equal(mails.length,1);
+  assert.match(mails[0].body,/שמירה אוטומטית/);
+});
+test('bulk writes require matching one-time confirmation in the same conversation',()=>{
+  const {ctx,message,results,run,mails,requests}=aiFixture();
+  let added=0;
+  ctx.searchITunesPodcasts=()=>[1,2,3,4].map(n=>({title:'תחנה '+n,rssUrl:'https://example.org/'+n}));
+  ctx.addToPodcastsFile=()=>added++;
+  message('תרשום אותי לכל הערוצים');
+  results.push(callTool('search_channels',{query:'תחנה'}),...[1,2,3,4].map(n=>callTool('update_subscription_status',{channelId:'ch_'+n,status:'save'})),finishAI,textAI);
+  run();
+  assert.equal(added,0);
+  const command=mails[0].body.match(/אישור \d{6}/)[0], extra={getSubject:()=> 'Re: '+mails[0].subject};
+  message(command,extra);run();
+  assert.equal(added,4);
+  message(command,extra);run();
+  assert.equal(added,4);assert.equal(requests.length,7);
+});
+test('fallback model, conversation continuity and expiry',()=>{
+  const {ctx,message,results,run,mails,requests}=aiFixture();
+  message('חיפוש ראשון');
+  results.push(503,finishAI,textAI);
+  run();
+  assert.match(requests[1].url,/gemini-4-hydrogen/);
+  const reply={getSubject:()=> 'Re: '+mails[0].subject};
+  message('עוד',reply);results.push(finishAI,textAI);run();
+  assert.match(JSON.stringify(requests[3]),/חיפוש ראשון/);
+  const p=ctx.podkiUserProperties(), index=ctx.aiIndex(p);
+  Object.values(index)[0].time-=8*86400000;
+  p.setProperty('podki.ai.index',JSON.stringify(index));
+  ctx.aiStore(p);
+  assert.equal(Object.keys(ctx.aiIndex(p)).length,0);
+});
+
+test('channel and episode tools use local references, dates, feed description and manual queue',()=>{
+  const {ctx}=aiFixture();
+  const url='https://example.org/rss';
+  ctx._emailsData.subscriptions.details[url]={title:'דוגמה'};
+  const c={s:{seq:0,refs:{},turns:[]},rss:[{url,days:7,notifyOnly:true}],queue:[],plan:[],start:new Date(),sys:mockFolder()};
+  const sub=ctx.aiRead(c,'get_user_subscriptions',{}).items[0];
+  assert.equal(sub.status,'notify');
+  assert.equal(sub.title,'דוגמה');
+  assert.equal(sub.url,undefined);
+  ctx.XmlService={getNamespace:()=>null};
+  ctx.podkiReadFeed=()=>({title:'דוגמה',channel:{getChildText:k=>({description:'מהפיד',author:'מגיש'})[k]},
+    episodes:[1,2,3].map(n=>({episodeTitle:'פרק '+n,channelTitle:'דוגמה',channelUrl:url,episodeGuid:'guid'+n,
+      episodeUrl:'https://example.org/'+n+'.mp3',pubDate:'2026-01-0'+n,description:'תיאור '+n,duration:'10:00',mimeType:'audio/mpeg'}))});
+  const details=ctx.aiRead(c,'get_channel_details',{channelId:sub.id});
+  assert.equal(details.averageSeconds,600);
+  assert.equal(details.author,'מגיש');
+  const episodes=ctx.aiRead(c,'get_channel_feed',{channelId:sub.id,fromDate:'2026-01-02',toDate:'2026-01-02'});
+  assert.equal(episodes.length,1);
+  assert.equal(episodes[0].title,'פרק 2');
+  assert.equal(ctx.aiRead(c,'get_episode_details',{episodeId:episodes[0].id}).description,'תיאור 2');
+  assert.throws(()=>ctx.aiStage(c,'save_episode',{episodeIds:['https://other.example']}));
+  ctx.aiStage(c,'save_episode',{episodeIds:[episodes[0].id,episodes[0].id]});
+  assert.equal(c.plan.length,1);
+  ctx.saveStatusQueue=()=>{};
+  assert.equal(ctx.aiApply(c,c.plan[0]),'נוסף לתור ההורדות');
+  assert.equal(ctx.aiApply(c,c.plan[0]),'כבר בתור');
+  assert.equal(c.queue.length,1);
+  assert.equal(c.queue[0].url,'https://example.org/2.mp3');
+});
+test('quoted commands cannot authorize a write and stale confirmation is rejected',()=>{
+  const {ctx,message,results,run,mails}=aiFixture();
+  let added=0;
+  ctx.searchITunesPodcasts=()=>[{title:'חדשות',rssUrl:'https://example.org/feed'}];
+  ctx.addToPodcastsFile=()=>added++;
+  message('מה זה?\n> תרשום אותי לחדשות');
+  results.push(callTool('search_channels',{query:'חדשות'}),callTool('update_subscription_status',{channelId:'ch_1',status:'save'}),finishAI,textAI);
+  run();
+  assert.equal(added,0);
+  const command=mails[0].body.match(/אישור \d{6}/)[0];
+  message(command,{getSubject:()=> 'Re: שיחה אחרת [AI-777777777777]'});
+  run();
+  assert.equal(added,0);
+});
+
+test('missing key batches replies without body access, with direct project link and no retroactive processing',()=>{
+  const {ctx,properties,message,requests,run,mails}=aiFixture();
+  properties.delete('GEMINI_API_KEY');
+  ctx.ScriptApp.getScriptId=()=> 'personal-script';
+  const secret={getPlainBody:()=>assert.fail('body read'),getSubject:()=>assert.fail('subject read')};
+  message('',secret);message('',secret);run();run();
+  assert.equal(mails.length,1);
+  assert.equal(mails[0].replyTo,ctx.PODKI_AI_ADDRESS);
+  assert.match(mails[0].htmlBody,/projects\/personal-script\/settings/);
+  assert.match(mails[0].body,/GEMINI_API_KEY/);
+  properties.set('GEMINI_API_KEY','test-key');run();
+  assert.equal(requests.length,0);
+});
+test('welcome uses only subscription labels and modes, survives quota, and is sent once',()=>{
+  const {ctx,properties,requests,results,run,mails}=aiFixture();
+  properties.delete('podki.ai.welcome.v1');
+  const url='https://private.example/feed';
+  ctx._emailsData.subscriptions.details[url]={title:'חיות כיס'};
+  const rss=[{url,notifyOnly:true}];
+  results.push(429,{hello:'כיף לדבר',first:'מצא לי פרק של חיות כיס',second:'מה חדש?'});
+  run(rss);assert.equal(mails.length,0);
+  run(rss);run(rss);
+  assert.equal(requests.length,2);
+  assert.match(JSON.stringify(requests[1].body),/חיות כיס/);
+  assert.doesNotMatch(JSON.stringify(requests[1].body),/private.example|reader@example|test-key/);
+  assert.equal(mails.length,1);
+  assert.match(mails[0].body,/כיף לדבר/);
+  assert.equal(mails[0].replyTo,ctx.PODKI_AI_ADDRESS);
+});
+test('regular mail uses the dedicated reply address, independent conversations remain separate',()=>{
+  const {ctx,message,requests,results,run,mails}=aiFixture();
+  ctx.podkiSendEmail({to:'reader@example.test',subject:'weekly',body:'weekly'});
+  assert.equal(mails[0].replyTo,ctx.PODKI_AI_ADDRESS);
+  for (const [body,id] of [['בקשה ראשונה','one'],['בקשה שנייה','one'],['בקשה שלישית','two']]) {
+    message(body,{getThread:()=>({getId:()=>id})});
+    results.push(finishAI,textAI);
+  }
+  run();
+  assert.equal(mails.length,4);
+  assert.match(JSON.stringify(requests[2].body),/בקשה ראשונה/);
+  assert.doesNotMatch(JSON.stringify(requests[4].body),/בקשה ראשונה|בקשה שנייה/);
+});
+
+test('help tools read the same Hebrew sections as the published manual, with no arbitrary URLs',()=>{
+  const {ctx}=environment();
+  const html=readFileSync(join(__dirname,'../help.htm'),'utf8');
+  const calls=[];
+  ctx.podkiFetch=(_,url)=>{
+    calls.push(url);
+    return {getResponseCode:()=>200,getContentText:()=>html};
+  };
+  const topics=ctx.aiRead({},'get_help_topics',{});
+  assert.equal(topics.length,(html.match(/<section id=/g)||[]).length);
+  assert.ok(topics.every(t=>ctx.aiRead({},'get_help_topic',{topic:t.topic}).content));
+  assert.match(ctx.aiRead({},'get_help_topic',{topic:'gemini'}).content,/GEMINI_API_KEY/);
+  assert.ok(ctx.aiRead({},'get_help_topic',{topic:'https://example.com'}).error);
+  assert.deepEqual(calls,[ctx.PODKI_HELP_URL]);
+  assert.ok(ctx.aiDeclarations().some(d=>d.name==='get_help_topic' && d.parameters.required.includes('topic')));
+});
+test('direct action beside search buttons and Hebrew setup guide with CDN animation',()=>{
+  const {ctx,mails}=aiFixture();
+  ctx.aiGuide('reader@example.test',false,'guide');
+  const html=mails[0].htmlBody;
+  for(const label of ['חפש פרק','חפש ערוץ','שלח מייל ישיר לפודקי','הוספת מאפייני סקריפט','שמירת מאפייני סקריפט','להעתיק ולהדביק','לתחתית הדף']) assert.ok(html.includes(label),label);
+  assert.ok(html.includes('mailto:'+ctx.PODKI_AI_ADDRESS));
+  assert.match(html,/<code[^>]*>GEMINI_API_KEY<\/code>/);
+  assert.match(html,/src="https:\/\/cdn\.jsdelivr\.net\/gh\/MOSHHHHHH\/pod@[a-f0-9]{40}\/assets\/podki\/key-setup.gif"/);
+  assert.doesNotMatch(html,/test-key|Add script property|Save script properties/);
+  assert.match(mails[0].body,/\nGEMINI_API_KEY\n/);
 });
