@@ -604,7 +604,7 @@ function sendMissingRssFileEmail() {
     "<p>פודקי מעבד את הבקשות שלך מתוך תיקיית ״נשלח״ ב-Gmail. הודעות הנשלחות לכתובות הבקרה של השירות, לרבות תוכנן וקבצים מצורפים, גלויות למנהל השירות בהתאם למדיניות הפרטיות. עריכה ידנית של רשימת הערוצים בדרייב אינה שולחת הודעות לכתובות הבקרה. כתובת המייל שלך מועברת למנהל השירות בכל הרצה של פודקי, גם כאשר רשימת הערוצים מנוהלת ידנית.</p>";
   if (!PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY')) {
     body+='<h2>רוצה לכתוב לי ישירות?</h2><p>אפשר להמשיך עם הכפתורים הרגילים. כדי שאוכל להבין בקשות במילים שלך, אפשר לחבר מפתח אישי של Gemini. לפני החיבור כדאי לקרוא על השימוש בנתונים ב<a href="'+PODKI_HELP_URL+'#privacy">מדריך הפרטיות</a>.</p>'+
-      '<p><a href="https://aistudio.google.com/apikey">יוצרים מפתח אישי</a> ופותחים את <a href="'+escapeHtml(aiSettingsUrl())+'">הגדרות הפרויקט</a>. גוללים לתחתית הדף ובוחרים ״הוספת מאפייני סקריפט״. שם השדה ״מאפיין״ חייב להיות מדויק. אפשר להעתיק ולהדביק את השורה הזאת ללא רווחים.</p>'+
+      '<p><a href="https://aistudio.google.com/apikey">יוצרים מפתח אישי</a> ופותחים את <a href="'+escapeHtml(aiSettingsUrl())+'">הגדרות הפרויקט</a>. גוללים לתחתית הדף. אם יש שורות קיימות לוחצים על ״עריכת מאפייני סקריפט״ ומשאירים את כל השורות ללא שינוי. לוחצים על ״הוספת מאפייני סקריפט״ וממלאים רק את השורה החדשה. שם השדה ״מאפיין״ חייב להיות מדויק. אפשר להעתיק ולהדביק את השורה הזאת ללא רווחים.</p>'+
       aiPropertyLabel()+'<p>בשדה ״ערך״ מדביקים את המפתח האישי ולוחצים על ״שמירת מאפייני סקריפט״. אין לשלוח לי את המפתח במייל.</p>'+aiSetupDemo();
   }
   try {
@@ -3304,7 +3304,7 @@ var PODKI_AI_ANNOUNCEMENT = false;
 var PODKI_AI_WEEK = 7*86400000;
 
 function aiSetupDemo() {
-  var src='https://cdn.jsdelivr.net/gh/MOSHHHHHH/pod@fc821c67564a91d6692cca74ef84b788c121e237/assets/podki/key-setup.gif';
+  var src='https://cdn.jsdelivr.net/gh/MOSHHHHHH/pod@6f21613483a76968658be3caec96d97b906848aa/assets/podki/key-setup.gif';
   return '<p><b>כך זה נראה בהגדרות הפרויקט</b></p><a href="'+src+'"><img width="560" style="display:block;width:100%;max-width:560px;height:auto;border-radius:12px;" src="'+src+'" alt="הדגמה של גלילה לתחתית ההגדרות, הוספת מאפיין ושמירה"></a>'+
     '<p><a href="'+src+'">לפתיחת ההדגמה בחלון נפרד</a></p>';
 }
@@ -3335,7 +3335,7 @@ function aiGuide(to,launch,deliveryKey) {
     'פותחים את Google AI Studio ונכנסים לחשבון Google. בפעם הראשונה ייתכן שתופיע בקשה לאישור תנאי השימוש.',
     'לוחצים על Create API key, בוחרים פרויקט זמין או יוצרים פרויקט חדש ומעתיקים את המפתח. אפשר להתחיל במסלול החינמי, בכפוף לזמינות ולמכסות של Google. אין צורך להפעיל חיוב בשביל לנסות.',
     'פותחים את הגדרות פודקי בחשבון שבו התקנת אותי. אם נפתח עורך הקוד, לוחצים בצד על גלגל השיניים ״הגדרות הפרויקט״.',
-    'גוללים לתחתית הדף אל ״מאפייני הסקריפט״. אם מופיע כפתור עריכה לוחצים עליו, ואז על ״הוספת מאפייני סקריפט״.',
+    'גוללים לתחתית הדף אל ״מאפייני הסקריפט״. אם יש שורות קיימות לוחצים על ״עריכת מאפייני סקריפט״. משאירים את כולן ללא שינוי. כדי להוסיף שורה חדשה לוחצים על ״הוספת מאפייני סקריפט״.',
     'בשדה ״מאפיין״ השם חייב להיות מדויק. אפשר להעתיק ולהדביק את השורה הבאה כמו שהיא, באותיות גדולות, עם שני קווים תחתונים וללא רווחים.\nGEMINI_API_KEY',
     'בשדה ״ערך״ מדביקים את המפתח האישי שהעתקתם מ־Google. לוחצים על ״שמירת מאפייני סקריפט״. אין צורך לערוך קוד.'
   ];
@@ -3445,7 +3445,7 @@ function aiHelp(name,topic) {
     var response=podkiFetch('aiHelp',PODKI_HELP_URL,{muteHttpExceptions:true});
     var html=response.getResponseCode()===200?response.getContentText('UTF-8'):'';
     if (html.indexOf('<section id="direct">')<0) {
-      response=podkiFetch('aiHelp','https://cdn.jsdelivr.net/gh/MOSHHHHHH/pod@a9f6e74008d85dac77edd61dba12cc46653caf94/help.htm',{muteHttpExceptions:true});
+      response=podkiFetch('aiHelp','https://cdn.jsdelivr.net/gh/MOSHHHHHH/pod@6f21613483a76968658be3caec96d97b906848aa/help.htm',{muteHttpExceptions:true});
       html=response.getResponseCode()===200?response.getContentText('UTF-8'):'';
     }
     var re=/<section\s+id="([a-z-]+)"[^>]*>\s*<h2>([\s\S]*?)<\/h2>([\s\S]*?)<\/section>/gi, match, rows=[];
