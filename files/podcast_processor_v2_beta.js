@@ -62,7 +62,9 @@ function main(sysFolder, mainFolder) {
     try {
       podkiFlushErrors(sysFolder);
       podkiExpireMailReceipts();
-      return runPodcastMain(sysFolder, mainFolder);
+      var pendingWork = runPodcastMain(sysFolder, mainFolder);
+      podkiClearOutage();
+      return pendingWork;
     } catch (error) {
       var operation = error.podkiOperation || 'processor_run';
       podkiRecordError('runPodcastMain', operation, error);
@@ -151,7 +153,6 @@ function runPodcastMain(sysFolder, mainFolder) {
     try {
       scanFeed(rssList[f].url, rssList[f].days, mainFolder, queue, seenUrls, folderCache, rssList[f].notifyOnly);
     } catch(e) { podkiRecordError('runPodcastMain', 'scan_feed', e);
-      podkiNotifyFailure("scan_feed", e);
     }
   }
   Logger.log("📊 " + queue.length + " פרקים ממתינים בתור.");
@@ -202,6 +203,7 @@ function runPodcastMain(sysFolder, mainFolder) {
     }
     if (result.success) {
       downloaded++;
+      _podkiCompleted++;
       podkiFinishDownload(sysFolder, queue, idx, item,
         {url: item.url, fileId: result.fileId || null, needsLrc: !isMp3Name(item.fileName)}, mainFolder);
     } else if (result.paused) {
@@ -216,10 +218,9 @@ function runPodcastMain(sysFolder, mainFolder) {
       var terminal = !deferred && (kind === 'permanent' || failure.podkiLogged || item.retryCount > MAX_RETRIES);
       if (item.chunkState && item.chunkState.inFlight && kind !== 'permanent') terminal = false;
       if (!failure.podkiLogged) podkiLogErrors([podkiErrorEntry('runPodcastMain', 'download_audio', failure,
-        item.retryCount || 1, terminal ? 'failed' : 'deferred', {resumable: !!item.chunkState})]);
+        item.retryCount || 1, terminal ? 'failed' : 'deferred', Object.assign({resumable: !!item.chunkState}, result.diagnostics))]);
       if (terminal) {
         addToWeeklyPending(_emailsData, item, "failed", podkiErrorText(result.error));
-        podkiNotifyFailure('download_audio', failure);
         queue.splice(idx, 1);
       } else { idx++; }
     }
@@ -1026,7 +1027,11 @@ function downloadChunked(url, fileName, mimeType, folder, contentLength, startTi
           Logger.log("↪️ מעבר להורדה ישירה בעקבות תגובת Range לא תקינה.");
           return downloadDirect(url,fileName,folder,meta,originalLength);
         }
-        return {success:false,error:"Range לא תקין: HTTP "+fetchedCode+
+        var headers = resp.getHeaders ? resp.getHeaders() : {};
+        return {success:false,diagnostics:{offset:offset, sourceStart:sourceStart, expectedBytes:sourceCount,
+          receivedBytes:fetchedBytes.length, difference:sourceCount-fetchedBytes.length,
+          contentRange:headers['Content-Range'] || headers['content-range'], tagLength:tagLength,
+          tagSkip:tagSkip, fileSize:originalLength, outputLength:contentLength, chunkSize:activeChunkSize},error:"Range לא תקין: HTTP "+fetchedCode+
           ", התקבלו "+fetchedBytes.length+" בתים במקום "+sourceCount};
       }
       source=fetchedBytes;
@@ -1873,7 +1878,6 @@ function handleITunesRetry(query) {
   } catch (error) {
     if (podkiIsDeferred(error)) return null;
     podkiRecordError('handleITunesRetry', 'search_apple', error);
-    podkiNotifyFailure('search_apple', error);
     delete _emailsData.pendingSearches[query];
     return false;
   }
@@ -2109,7 +2113,7 @@ function sendInvalidSubscriptionEmail(error) {
 
 
 /** Shared Podki mail and request helpers. */
-var PODKI_VERSION = '4.0.3';
+var PODKI_VERSION = '4.0.3-beta';
 var PODKI_BODY_BYTES = 70 * 1024;
 var PODKI_PAGE_RESERVE_BYTES = 5 * 1024; // Leave room for current-run footer links on resumed pages.
 var PODKI_ATTACHMENT_BYTES = 18 * 1024 * 1024;
@@ -2134,9 +2138,9 @@ function podkiBytes(text) {
 }
 
 // Shared failure handling. Retry reads and repeatable writes, never an entire run.
-var PODKI_ERROR_FILE = 'podki_errors.jsonl';
+
 var PODKI_ERROR_PENDING = 'podki.error.pending';
-var PODKI_ERROR_LIMIT = 256 * 1024;
+
 var _podkiErrors = [];
 var _podkiMailContext = '';
 var _podkiDownloadQueue = null;
@@ -2173,29 +2177,22 @@ function podkiErrorKind(error) {
 }
 
 function podkiErrorEntry(fn, operation, error, attempt, outcome, context) {
+  var elapsed = _podkiRunStart ? Date.now()-Number(_podkiRunStart) : 0;
   return {
+    runId: _podkiReportRun || (_podkiReportRun = Utilities.getUuid()),
     timestamp: new Date().toISOString(), version: PODKI_VERSION,
     function: fn, operation: operation, attempt: attempt, outcome: outcome,
     kind: podkiErrorKind(error),
     message: podkiErrorText(error && (error.message || error)),
     stack: podkiErrorText(error && error.stack || new Error().stack),
-    context: context || {}
+    context: Object.assign({},context,{elapsedMs:elapsed, remainingMs:Math.max(0,TIME_LIMIT_MS-elapsed),
+      pendingDownloads:_podkiDownloadQueue && _podkiDownloadQueue.length, completedDownloads:_podkiCompleted})
   };
 }
 
 function podkiLogErrors(entries) {
   Array.prototype.push.apply(_podkiErrors, entries);
   if (_podkiErrors.length >= 12 && _podkiRunStart) podkiFlushErrors(_sysFolder);
-}
-
-function podkiErrorLine(entry) {
-  var line = JSON.stringify(entry);
-  if (podkiBytes(line) <= 64 * 1024) return line;
-  var bounded = Object.assign({}, entry, {
-    message: entry.message.slice(0, 3000) + ' [truncated]',
-    stack: entry.stack.slice(0, 5000) + ' [truncated]'
-  });
-  return JSON.stringify(bounded);
 }
 
 function podkiBoundedLines(lines, limit) {
@@ -2228,52 +2225,95 @@ function podkiStorePendingErrors(lines) {
   }
 }
 
-function podkiFlushErrors(folder) {
+var _podkiReportRun = '';
+var _podkiCompleted = 0;
+var _podkiBudgetLogged = false;
+
+// Only export approved diagnostics. Exception text may contain email or feed content.
+function podkiDiagnostic(e) {
+  var c = e.context || {}, safe = {};
+  ['offset','sourceStart','expectedBytes','receivedBytes','difference','tagLength',
+   'tagSkip','fileSize','outputLength','chunkSize','httpStatus','elapsedMs','remainingMs',
+   'pendingDownloads','completedDownloads'].forEach(function(k) {
+    if (Number.isSafeInteger(c[k])) safe[k] = c[k];
+  });
+  if (typeof c.resumable === 'boolean') safe.resumable = c.resumable;
+  if (/^bytes \d+-\d+\/(\d+|\*)$/i.test(c.contentRange)) safe.contentRange = c.contentRange;
+  if (c.component === 'loader') safe.component = 'loader';
+  if (['download_history.json','status_queue.json'].indexOf(c.file)>=0) safe.file=c.file;
+  var http = /HTTP (\d{3})/.exec(e.message);
+  if (http) safe.httpStatus = Number(http[1]);
+  var code = e.code || (e.message === 'Execution budget reached' ? 'TIME_BUDGET' :
+    safe.expectedBytes !== undefined ? 'RANGE_MISMATCH' :
+    safe.httpStatus ? 'HTTP_' + safe.httpStatus : (e.operation + '_' + e.kind).toUpperCase());
+  var stack = String(e.stack || '').split('\n').map(function(line) {
+    if (e.code && /^[\w.$]+:\d+:\d+$/.test(line)) return line;
+    var frame = /^\s*at ([\w.$]+).*?:(\d+):(\d+)\)?$/.exec(line);
+    return frame ? frame[1].slice(0,60) + ':' + frame[2] + ':' + frame[3] : '';
+  }).filter(Boolean).slice(0,10).join('\n');
+  return {timestamp:e.timestamp, version:e.version, runId:e.runId || 'legacy',
+    function:e.function, operation:e.operation, attempt:e.attempt, outcome:e.outcome,
+    kind:e.kind, code:code, severity:code==='TIME_BUDGET'?'INFO':e.outcome==='failed'?
+      (e.function==='setUp'?'CRITICAL':'ERROR'):'WARNING',
+    message:code, stack:stack || e.function, context:safe};
+}
+
+function podkiFlushErrors() {
   var lines = [];
   try {
-    var props = podkiUserProperties(), pending = false;
+    var props = podkiUserProperties();
+    var hasPending = false;
     var bootstrap = props.getProperty('podki.error.bootstrap');
-    if (bootstrap) lines = lines.concat(bootstrap.split('\n'));
-    for (var i = 7; i >= 0; i--) {
-      var saved = props.getProperty(PODKI_ERROR_PENDING + i);
-      if (saved) {
-        pending = true;
-        lines = lines.concat(saved.split('\n'));
-      }
+    if (bootstrap) lines = bootstrap.split('\n');
+    for (var i=7; i>=0; i--) {
+      var saved = props.getProperty(PODKI_ERROR_PENDING+i);
+      if (saved) hasPending = true;
+      if (saved) lines = lines.concat(saved.split('\n'));
     }
-    lines = lines.concat(_podkiErrors.map(podkiErrorLine));
+    lines = lines.filter(Boolean).map(function(line) {
+      try { return JSON.stringify(podkiDiagnostic(JSON.parse(line))); }
+      catch (ignored) { return ''; }
+    }).filter(Boolean);
+    lines = Array.from(new Set(lines.concat(_podkiErrors.map(function(e) {
+      return JSON.stringify(podkiDiagnostic(e));
+    }))));
     if (!lines.length) return;
-    if (!folder) throw new Error('System folder unavailable');
-    var files = folder.getFilesByName(PODKI_ERROR_FILE);
-    if (files.hasNext()) {
-      var file = files.next();
-      var existing = file.getBlob().getDataAsString('UTF-8');
-      var combined = Array.from(new Set(existing.split('\n').filter(Boolean).concat(lines)));
-      file.setContent(podkiBoundedLines(combined, PODKI_ERROR_LIMIT).join('\n'));
-    } else {
-      folder.createFile(PODKI_ERROR_FILE, podkiBoundedLines(lines, PODKI_ERROR_LIMIT).join('\n'), MimeType.PLAIN_TEXT);
+    var id = props.getProperty('podki.beta.installation');
+    if (!id) {
+      id = Utilities.getUuid();
+      props.setProperty('podki.beta.installation',id);
     }
-    _podkiErrors = [];
-    if (bootstrap) props.deleteProperty('podki.error.bootstrap');
-    if (pending) {
-      for (var j = 0; j < 8; j++) props.deleteProperty(PODKI_ERROR_PENDING + j);
+    // Preserve original run ids on retries. Limit the number of requests per flush.
+    for (var n=0; lines.length && n<6; n++) {
+      var first = JSON.parse(lines[0]), batch = [], size = 0;
+      for (var j=0; j<lines.length; j++) {
+        var e = JSON.parse(lines[j]);
+        size += podkiBytes(lines[j])+1;
+        if (e.runId!==first.runId || size>24000) break;
+        batch.push(e);
+      }
+      if (!batch.length) throw Error('Oversized diagnostic');
+      var data = JSON.stringify({schemaVersion:1, environment:'beta', installationId:id,
+        version:first.version, runId:first.runId, timestamp:first.timestamp, errors:batch});
+      var response = UrlFetchApp.fetch('https://docs.google.com/forms/d/e/1FAIpQLScwDtEuin-LjjD8oJGv6ccSy3N23enxwKxIjYaF6oMgHK5S0Q/formResponse',
+        {method:'post',payload:{'entry.1201872396':data},muteHttpExceptions:true,followRedirects:false});
+      if (response.getResponseCode()!==200 || !/class="[^"]*vHW8K|\/viewform\?usp=form_confirm|freebirdFormviewerViewResponseConfirmationMessage/.test(response.getContentText()))
+        throw Error('Unconfirmed submission');
+      lines.splice(0,batch.length);
     }
-  } catch (error) {
-    // Do not route a logging failure through retry or email handling.
-    if (folder) lines.push(JSON.stringify(podkiErrorEntry('podkiFlushErrors', 'write_error_log', error, 1, 'deferred')));
-    try {
-      if (!lines.length) lines = _podkiErrors.map(podkiErrorLine);
-      podkiStorePendingErrors(lines);
-      _podkiErrors = [];
-    } catch (fallbackError) {
-      lines.forEach(function(line) { Logger.log(line); });
-      Logger.log('Podki error journal fallback unavailable: ' + podkiErrorText(fallbackError.message));
-      _podkiErrors = [];
-    }
+  } catch (ignored) {
+    Logger.log('Podki: error report deferred');
   }
+  try {
+    if (hasPending || lines.length) podkiStorePendingErrors(lines);
+    if (bootstrap) props.deleteProperty('podki.error.bootstrap');
+    _podkiErrors = [];
+  } catch (ignored) { Logger.log('Podki: report queue unavailable'); }
 }
 
 function podkiRecordRuntimeLimit(fn, operation) {
+  if (_podkiBudgetLogged) return;
+  _podkiBudgetLogged = true;
   var error = new Error('Execution budget reached');
   error.podkiKind = 'quota';
   podkiRecordError(fn, operation, error, 'deferred');
@@ -2316,20 +2356,36 @@ function podkiRecordError(fn, operation, error, outcome, context) {
   if (!error || !error.podkiLogged) podkiLogErrors([podkiErrorEntry(fn, operation, error, 1, outcome || 'failed', context)]);
 }
 
-function podkiNotifyFailure(operation, error) {
-  if (podkiIsDeferred(error) ||
-      operation === 'send_mail' || operation === 'mail_checkpoint') return;
+// Only the top-level processor and the installed loader call this handler.
+var PODKI_OUTAGE_KEY = 'podki.beta.outage';
+function podkiClearOutage() {
   try {
     var props = podkiUserProperties();
-    // One incident per operation and failure class per day, regardless of message details.
-    var key = 'podki.alert.' + podkiDigest(operation + ':' + podkiErrorKind(error));
-    var now = Date.now(), previous = Number(props.getProperty(key));
-    if (previous && now - previous < 86400000) return;
+    if (props.getProperty(PODKI_OUTAGE_KEY)) props.deleteProperty(PODKI_OUTAGE_KEY);
+  } catch (ignored) { Logger.log('Podki: could not clear outage state'); }
+}
+
+function podkiNotifyFailure(operation, error) {
+  if (podkiIsDeferred(error) || /^(send_mail|mail_checkpoint|scan_feed|download_audio|search_apple|process_request.*)$/.test(operation)) {
+    podkiClearOutage();
+    return;
+  }
+  try {
+    var props = podkiUserProperties(), now = Date.now(), hour = 3600000;
+    var state = JSON.parse(props.getProperty(PODKI_OUTAGE_KEY) || 'null');
+    if (!state || now - state.last > 3 * hour) state = {first:now, count:0};
+    state.last = now;
+    state.count++;
+    props.setProperty(PODKI_OUTAGE_KEY, JSON.stringify(state));
+    if (state.count < 3 || now - state.first < 2 * hour) return;
+    var key = 'podki.beta.lastCriticalMail';
+    var previous = Math.max(Number(props.getProperty(key) || 0),
+      Number(props.getProperty('podki.bootstrap.alert') || 0));
+    if (previous && now - previous < 7 * 24 * hour) return;
     props.setProperty(key, String(now));
-    MailApp.sendEmail({to: Session.getEffectiveUser().getEmail(), name: 'פודקי — בוט הפודקאסטים שלך',
-      subject: '⚠️ פודקי — פעולה לא הושלמה',
-      body: 'פודקי לא הצליח להשלים פעולה. פרטי התקלה זמינים בקובץ ' + PODKI_ERROR_FILE +
-        ' בתיקיית קבצי המערכת בדרייב.\n\n' + PODKI_HELP_URL});
+    MailApp.sendEmail({to: Session.getEffectiveUser().getEmail(), name: 'פודקי',
+      subject: 'פודקי — תקלה מתמשכת בעיבוד הפודקאסטים',
+      body: 'פודקי לא הצליח להשלים כמה הרצות ברצף במשך שעתיים לפחות. הניסיונות האוטומטיים יימשכו. אם התקלה נמשכת, אפשר להיעזר במדריך.\n\n' + PODKI_HELP_URL});
   } catch (mailError) {
     podkiRecordError('podkiNotifyFailure', 'send_error_mail', mailError);
   }
@@ -2873,7 +2929,6 @@ function podkiPumpJobs(sysFolder,queue,mainFolder,startTime) {
       podkiRecordError('podkiPumpJobs', 'process_request', e, podkiIsDeferred(e) ? 'deferred' : 'failed', {type: job.type});
       if (!podkiIsDeferred(e) && !job.searchDelivery && job.type !== 'episodes' &&
           e.podkiOperation !== 'send_mail' && !/state|read_before_write/.test(e.podkiOperation || '')) {
-        podkiNotifyFailure('process_request_' + job.type, e);
         if (p.jobs[0] === job) p.jobs.shift();
       }
       saveEmailsData(sysFolder,_emailsData);
