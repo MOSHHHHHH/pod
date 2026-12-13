@@ -736,7 +736,7 @@ test('clean subjects retain separate conversations with identical titles and old
   assert.doesNotMatch(mails[3].subject,/\[AI-/);
 });
 
-test('conversation animation is shown once in personal welcome and missing-key guidance only',()=>{
+test('conversation animation is shown once in launch, personal welcome and missing-key guidance',()=>{
   const {ctx,mails,results,properties,run}=aiFixture();
   properties.delete('podki.ai.welcome.v1');
   results.push({hello:'ברוך הבא',first:'דוגמה',second:'עוד דוגמה'});
@@ -744,13 +744,13 @@ test('conversation animation is shown once in personal welcome and missing-key g
   ctx.aiGuide('reader@example.test',false,'missing-demo');
   ctx.aiGuide('reader@example.test',true,'launch-demo');
   assert.equal(mails.length,3);
-  for(const mail of mails.slice(0,2)){
+  for(const mail of mails){
     assert.equal(mail.htmlBody.split('src="'+ctx.PODKI_CHAT_GIF+'"').length,2);
     assert.ok(mail.body.includes(ctx.PODKI_CHAT_GIF));
   }
   assert.ok(!mails[0].htmlBody.includes('key-setup.gif'));
   assert.ok(mails[1].htmlBody.includes('key-setup.gif'));
-  assert.ok(!mails[2].htmlBody.includes('direct-mail.gif'));
+  assert.ok(mails[2].htmlBody.includes('מעכשיו אפשר לכתוב לי במילים שלך.</p><h3>אחרי חיבור המפתח, כך אפשר לדבר איתי במייל</h3><a href="'+ctx.PODKI_CHAT_GIF+'"><img'));
 });
 
 const productionSource=readFileSync(join(__dirname,'../files/podcast_processor_v2.js'),'utf8');

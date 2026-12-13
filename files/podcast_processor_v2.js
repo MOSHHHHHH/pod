@@ -3335,11 +3335,12 @@ function aiSettingsUrl() {
 function aiGuide(to,launch,deliveryKey) {
   var settings=aiSettingsUrl(), studio='https://aistudio.google.com/apikey';
   var title=launch?'הודעה חשובה מפודקי':'פודקי | עוד לא מצאתי מפתח אישי';
+  var chatIntro='ויש לי גם משהו חדש לספר לך. מעכשיו אפשר לכתוב לי במילים שלך.';
   var paragraphs=launch?[
     'היי, כאן פודקי 🎧',
     'לאחרונה היו לי כמה תקלות. חלק מההורדות לא הושלמו, ולפעמים שלחתי שוב ושוב מיילים על אותה בעיה. אם זה קרה גם לך, אני מצטער על הטרחה.',
     'שיפרתי את הדרך שבה אני מדווח על תקלות. עכשיו אני שולח לטופס מרכזי פרטים טכניים מסוננים, בלי תוכן השיחות שלך. צמצמתי גם את מיילי השגיאה, כדי להתריע בעיקר כשבעיה מתמשכת מפריעה לי לעבוד. אני מקווה שהמידע הזה יעזור לפתור את התקלות שנותרו בהקדם.',
-    'ויש לי גם משהו חדש לספר לך. מעכשיו אפשר לכתוב לי במילים שלך.',
+    chatIntro,
     'למשל, אחרי ההפעלה אפשר להשיב לי על הסיכום השבועי ולכתוב ״שמור לי את הפרק השני ברשימה״. אפשר גם לבקש ״מצא לי פודקאסטים על היסטוריה בעברית״ או ״תעביר את חיות כיס להתראות בלבד״.',
     'נוח לך עם הכפתורים והמיילים הרגילים? הם נשארים בדיוק כמו שהיו. אין צורך לשנות דבר.'
   ]:[
@@ -3367,8 +3368,9 @@ function aiGuide(to,launch,deliveryKey) {
   var heading='רוצה לנסות? כך מחברים אותי ל־Gemini';
   paragraphs.push('כדי שאוכל להבין בקשות בשפה חופשית, צריך לחבר אותי ל־Gemini של Google. החיבור נעשה פעם אחת באמצעות מפתח אישי שנקרא מפתח API.');
   function para(t){return '<p>'+escapeHtml(t).replace(/\n/g,'<br>')+'</p>';}
-  var html=paragraphs.map(para).join('')+'<h3>'+heading+'</h3><ol>';
+  var html=paragraphs.map(function(t){return para(t)+(launch && t===chatIntro?aiConversationDemo(true):'');}).join('')+'<h3>'+heading+'</h3><ol>';
   var plain=paragraphs.concat(heading);
+  if (launch) plain.splice(plain.indexOf(chatIntro)+1,0,PODKI_CHAT_GIF);
   steps.forEach(function(step,i){
     var url=i===0?studio:i===2?settings:'';
     var label=i===0?'יצירת מפתח ב־Google AI Studio':'פתיחת ההגדרות האישיות של פודקי';
