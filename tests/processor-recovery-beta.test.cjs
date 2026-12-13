@@ -525,14 +525,16 @@ const callTool=(name,args={})=>({functionCall:{name,args}});
 const finishAI=callTool('finish');
 const textAI={subject:'תשובה',blocks:[{type:'TextBlock',text:'מוכן'}]};
 
-test('AI model disabled without key, launch note is opt-in and sent once independently',()=>{
+test('AI model disabled without key, launch note sent once on beta only',()=>{
   const {ctx,properties,run,mails}=aiFixture();
   properties.delete('GEMINI_API_KEY');
   ctx.ScriptApp.getScriptId=()=> 'personal-id';
+  const version=ctx.PODKI_VERSION;
+  ctx.PODKI_VERSION='4.1.0';
   run();
   ctx.podkiAnnouncement();
   assert.equal(mails.length,0);
-  ctx.PODKI_AI_ANNOUNCEMENT=true;
+  ctx.PODKI_VERSION=version;
   ctx.podkiAnnouncement();ctx.podkiAnnouncement();
   assert.equal(mails.length,1);
 });
