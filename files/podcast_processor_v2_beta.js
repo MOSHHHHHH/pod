@@ -3300,7 +3300,7 @@ function podkiSendCompletedRequests(sysFolder,queue,mainFolder,startTime) {
 // Optional AI mailbox. No account-wide Gmail context, no model-supplied URLs.
 var PODKI_AI_ADDRESS = 'podki-ai.overfed468@aleeas.com';
 var PODKI_AI_MODELS = ['gemini-3.5-flash-lite','gemini-4-hydrogen'];
-var PODKI_AI_ANNOUNCEMENT = false;
+var PODKI_AI_ANNOUNCEMENT = true;
 var PODKI_AI_WEEK = 7*86400000;
 
 function aiSetupDemo() {
@@ -3364,8 +3364,8 @@ function aiGuide(to,launch,deliveryKey) {
   podkiSendEmail({to:to,subject:title,body:plain.concat(end).join('\n\n'),htmlBody:_emailWrap(title,html),podkiDirect:true},deliveryKey);
 }
 function podkiAnnouncement() {
-  var key='podki.announcement.ai.v1';
-  if (!PODKI_AI_ANNOUNCEMENT) return;
+  var key='podki.announcement.ai.beta.v1';
+  if (!PODKI_AI_ANNOUNCEMENT || !PODKI_VERSION.endsWith('-beta')) return;
   var props=podkiUserProperties();
   if (props.getProperty(key)) return;
   aiGuide(Session.getEffectiveUser().getEmail(),true,key);
