@@ -56,7 +56,7 @@ function environment({loadProcessor = true} = {}) {
     Utilities: {
       sleep: value => waits.push(value),
       newBlob: value => ({getBytes: () => [...Buffer.from(String(value), 'utf8')]}),
-      computeDigest: (_, value) => createHash('sha256').update(value).digest(),
+      computeDigest: (_, value) => createHash('sha256').update(value).digest().toJSON().data,
       base64EncodeWebSafe: value => Buffer.from(value).toString('base64url'),
       DigestAlgorithm: {SHA_256: 'sha256'},
       formatDate: value => value.toISOString().slice(0, 10)
@@ -101,7 +101,7 @@ test('Drive read and write failures recover in place, with attempts and no error
   assert.deepEqual(entries.map(e => [e.operation, e.attempt, e.outcome]), [
     ['read_before_write', 1, 'recovered'], ['set_state_content', 1, 'recovered'], ['set_state_content', 2, 'recovered']
   ]);
-  assert.ok(entries.every(e => e.stack && e.version === '4.0.2-beta' && e.context.file === 'download_history.json'));
+  assert.ok(entries.every(e => e.stack && e.version === '4.0.3' && e.context.file === 'download_history.json'));
 });
 
 test('a persistent failure retries three times and sends one deduplicated alert across runs', () => {
@@ -187,7 +187,7 @@ test('history failure preserves downloaded state across invocations even if audi
   assert.equal(Object.values(ctx._emailsData.weekly.channels)[0].items.length, 1);
 });
 
-test('state creation rechecks the name after a lost response and legacy duplicates are renamed', () => {
+test('state creation rechecks the name after a lost response and untracked duplicates are preserved', () => {
   const {ctx} = environment(), sys = mockFolder();
   const make = sys.createFile;
   sys.createFile = (name, content) => {
@@ -199,8 +199,8 @@ test('state creation rechecks the name after a lost response and legacy duplicat
   const duplicate = make('emails.json', '{"legacy":true}');
   ctx.saveEmailsData(sys, {second: true});
   assert.equal(sys.files[0].text, '{"second":true}');
-  assert.match(duplicate.name, /^emails\.json\.obsolete\./);
-  assert.equal(duplicate.text, '');
+  assert.equal(duplicate.name, 'emails.json');
+  assert.equal(duplicate.text, '{"legacy":true}');
 });
 
 test('mail receipt suppresses resending after an ambiguous delivery and quota rejection permits a later send', () => {
@@ -314,4 +314,137 @@ test('updated loader deduplicates terminal CDN notifications and preserves attem
   const entries = properties.get('podki.error.bootstrap').split('\n').map(line => JSON.parse(line));
   assert.equal(entries.length, 8);
   assert.ok(entries.every(entry => entry.outcome === 'failed' && entry.message === 'HTTP 503'));
+});
+
+function rotation() {
+  const env = environment(), {ctx} = env, sys = mockFolder(), create = sys.createFile;
+  let id = 0;
+  const removed = [], options = {status:204, meta:{}};
+  ctx.Utilities.Charset = {UTF_8:'UTF-8'};
+  ctx.Utilities.getUuid = () => 'stage-' + (++id);
+  sys.getName = () => 'קבצי מערכת';
+  sys.getId = () => 'parent';
+  sys.createFile = (name,text) => {
+    const f = create(name,text), seq = ++id;
+    f.getId = () => 'file-' + seq;
+    f.getDateCreated = f.getLastUpdated = () => new Date(seq);
+    f.getSize = () => Buffer.byteLength(f.text);
+    return f;
+  };
+  ctx.UrlFetchApp.fetch = (url,request) => {
+    const file = sys.files.find(f => url.split('?')[0].endsWith('/'+f.getId()));
+    assert.ok(file);
+    assert.equal(request.headers.Authorization,'Bearer token');
+    if (request.method === 'delete') {
+      removed.push(file.getId());
+      if (options.status === 204) file.name = 'deleted';
+      return {getResponseCode:()=>options.status};
+    }
+    return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({
+      id:file.getId(),name:file.name,ownedByMe:true,parents:['parent'],shared:false,
+      trashed:false,mimeType:'text/plain',sha256Checksum:createHash('sha256').update(file.text).digest('hex'),
+      ...options.meta
+    })};
+  };
+  return {...env,sys,removed,options};
+}
+
+for (const name of ['emails.json','download_history.json','status_queue.json']) {
+  test('rotation preserves legacy and skips unchanged snapshots: '+name, () => {
+    const {ctx,sys,removed} = rotation();
+    const data = n => name==='emails.json' ? {n} : [n];
+    const original = sys.createFile(name,JSON.stringify(data(1)));
+    ctx.podkiReadStateFile(sys,name,null,()=>true);
+    original.getBlob = () => { throw Error('unexpected reread'); };
+    const save = n => ctx.podkiWriteStateFile(sys,name,data(n));
+    save(1);
+    assert.equal(sys.files.length,1);
+    save('עברית');
+    assert.equal(original.text,JSON.stringify(data(1)));
+    assert.equal(removed.length,0);
+    const prior = sys.getFilesByName(name).next();
+    save(3);
+    assert.deepEqual(removed,[prior.getId()]);
+    assert.equal(sys.getFilesByName(name).next().text,JSON.stringify(data(3)));
+  });
+}
+
+test('403 keeps current readable, retries cleanup on next save even when unchanged',()=>{
+  const {ctx,sys,removed,options} = rotation();
+  ctx.saveEmailsData(sys,{n:1});
+  options.status=403;
+  ctx.saveEmailsData(sys,{n:2});
+  assert.equal(ctx.loadEmailsData(sys).n,2);
+  assert.equal(sys.files.filter(f=>f.name==='emails.json').length,2);
+  options.status=204;
+  ctx.saveEmailsData(sys,{n:2});
+  assert.equal(removed.length,2);
+  assert.equal(removed[0],removed[1]);
+  assert.equal(sys.files.filter(f=>f.name==='emails.json').length,1);
+});
+
+test('changed, moved, shared, trashed and foreign generations never receive DELETE',()=>{
+  for (const meta of [{parents:['other']},{shared:true},{trashed:true},{ownedByMe:false},
+      {mimeType:'application/vnd.google-apps.folder'},{name:'podcasts.txt'},{}]) {
+    const {ctx,sys,removed,options}=rotation();
+    ctx.saveEmailsData(sys,{n:1});
+    options.meta=meta;
+    if (!Object.keys(meta).length) sys.files[0].text='{"edited":true}';
+    ctx.saveEmailsData(sys,{n:2});
+    assert.deepEqual(removed,[]);
+  }
+});
+
+test('partial staging and failed publication preserve previous state',()=>{
+  for (const failure of ['size','rename']) {
+    const {ctx,sys,removed}=rotation();
+    ctx.saveEmailsData(sys,{n:1});
+    const create=sys.createFile;
+    sys.createFile=(name,text)=>{
+      const f=create(name,text);
+      if (failure==='size') f.getSize=()=>0;
+      else f.setName=()=>{throw Error('permission denied');};
+      return f;
+    };
+    assert.throws(()=>ctx.saveEmailsData(sys,{n:2}));
+    assert.equal(ctx.loadEmailsData(sys).n,1);
+    assert.deepEqual(removed,[]);
+  }
+});
+
+test('publication interrupted before receipt: choose newest valid state, never delete unknown ID',()=>{
+  const {ctx,sys,removed}=rotation();
+  ctx.saveEmailsData(sys,{n:1});
+  ctx.podkiUserProperties().setProperty=()=>{throw Error('stopped');};
+  assert.throws(()=>ctx.saveEmailsData(sys,{n:2}));
+  assert.equal(ctx.loadEmailsData(sys).n,2);
+  sys.createFile('emails.json','{');
+  assert.equal(ctx.loadEmailsData(sys).n,2);
+  assert.deepEqual(removed,[]);
+});
+
+test('ambiguous create response reuses stage and permanent API denial bounds copies',()=>{
+  const {ctx,sys,options}=rotation();
+  const make=sys.createFile;
+  let lost=true;
+  sys.createFile=(name,text)=>{
+    const f=make(name,text);
+    if (lost) {lost=false;throw Error('שגיאת שירות: Drive');}
+    return f;
+  };
+  options.status=403;
+  for(let n=1;n<=5;n++) {
+    ctx._podkiSnapshots={};
+    if(n>1) assert.equal(ctx.loadEmailsData(sys).n,n-1);
+    ctx.saveEmailsData(sys,{n});
+  }
+  assert.equal(sys.files.length,2);
+  assert.equal(ctx.loadEmailsData(sys).n,5);
+});
+
+test('no cleanup for arbitrary names or the same ID',()=>{
+  const {ctx,removed}=rotation(), old={id:'a'}, next={id:'b'};
+  assert.equal(ctx.podkiRemovePrevious('parent','podcasts.txt',old,next),false);
+  assert.equal(ctx.podkiRemovePrevious('parent','emails.json',old,old),false);
+  assert.deepEqual(removed,[]);
 });

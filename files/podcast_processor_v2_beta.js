@@ -58,6 +58,7 @@ function main(sysFolder, mainFolder) {
       _podkiRunStart = new Date();
     }
     _sysFolder = sysFolder;
+    _podkiSnapshots = {};
     try {
       podkiFlushErrors(sysFolder);
       podkiExpireMailReceipts();
@@ -2108,7 +2109,7 @@ function sendInvalidSubscriptionEmail(error) {
 
 
 /** Shared Podki mail and request helpers. */
-var PODKI_VERSION = '4.0.2-beta';
+var PODKI_VERSION = '4.0.3';
 var PODKI_BODY_BYTES = 70 * 1024;
 var PODKI_PAGE_RESERVE_BYTES = 5 * 1024; // Leave room for current-run footer links on resumed pages.
 var PODKI_ATTACHMENT_BYTES = 18 * 1024 * 1024;
@@ -2343,14 +2344,114 @@ function podkiFetch(fn, url, options) {
   });
 }
 
+// Only IDs recorded after our own createFile are eligible for permanent removal.
+// Keep the first, untracked generation as a migration backup.
+var _podkiSnapshots = {};
+function podkiStateFiles(folder, name) {
+  var it = folder.getFilesByName(name), files = [];
+  while (it.hasNext()) files.push(it.next());
+  // A stop between publication and cleanup can leave two complete generations.
+  if (files.length > 1 && files[0].getDateCreated) {
+    files.sort(function(a,b) {
+      return b.getDateCreated() - a.getDateCreated() || b.getLastUpdated() - a.getLastUpdated();
+    });
+  }
+  return files;
+}
+
 function podkiReadStateFile(folder, name, missing, isValid) {
   return podkiRetry('podkiReadStateFile', 'read_state', function() {
-    var files = folder.getFilesByName(name);
-    if (!files.hasNext()) return missing;
-    var value = JSON.parse(files.next().getBlob().getDataAsString('UTF-8'));
-    if (!isValid(value)) throw new Error('Invalid state structure');
-    return value;
-  }, {file: name});
+    var files = podkiStateFiles(folder, name), error;
+    if (!files.length) return missing;
+    for (var i=0; i<files.length; i++) {
+      var raw = files[i].getBlob().getDataAsString('UTF-8'), value;
+      try {
+        value = JSON.parse(raw);
+        if (!isValid(value)) throw new Error('Invalid state structure');
+      } catch (e) { error = e; continue; }
+      if (folder.getId && !i) _podkiSnapshots[name] = {id:files[i].getId(), raw:raw};
+      return value;
+    }
+    throw error;
+  }, {file:name});
+}
+
+function podkiStateHash(raw) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8)
+    .map(function(b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+function podkiRemovePrevious(parent, name, prior, current) {
+  if (!prior || !current || current.id === prior.id || !prior.id ||
+      ['status_queue.json','download_history.json','emails.json'].indexOf(name)<0) return false;
+  var headers = {Authorization:'Bearer ' + ScriptApp.getOAuthToken()};
+  var base = 'https://www.googleapis.com/drive/v3/files/';
+  var fields = '?fields=id,name,mimeType,parents,ownedByMe,trashed,shared,sha256Checksum';
+  // Check both generations against the private receipt. Never delete by filename.
+  var records = [current,prior];
+  for (var i=0; i<records.length; i++) {
+    var record = records[i], url = base + encodeURIComponent(record.id);
+    var response = UrlFetchApp.fetch(url + fields, {headers:headers,muteHttpExceptions:true});
+    if (response.getResponseCode() !== 200) return false;
+    var meta = JSON.parse(response.getContentText());
+    if (meta.id !== record.id || meta.name !== name || meta.mimeType !== 'text/plain' ||
+        meta.ownedByMe !== true || meta.trashed !== false || meta.shared !== false ||
+        !meta.parents || meta.parents.length !== 1 || meta.parents[0] !== parent ||
+        !record.hash || meta.sha256Checksum !== record.hash) return false;
+  }
+  return UrlFetchApp.fetch(base + encodeURIComponent(prior.id),
+    {method:'delete',headers:headers,muteHttpExceptions:true}).getResponseCode() === 204;
+}
+
+function podkiRotateState(folder,name,content) {
+  var context = {file:name}, snap = _podkiSnapshots[name];
+  function retry(op, fn) { return podkiRetry('podkiWriteStateFile',op,fn,context); }
+  var parent = retry('state_parent',function(){ return folder.getId(); }), key = 'podki.state.' + parent + '.' + name;
+  var props = podkiUserProperties(), receipt = JSON.parse(props.getProperty(key) || '{}');
+  var files = retry('find_state',function(){ return podkiStateFiles(folder,name); }), old = files[0];
+  var tracked = old && receipt.current && receipt.current.id === old.getId();
+  if (tracked && receipt.previous && files.length === 2 && files[1].getId() === receipt.previous.id) {
+    // Retry interrupted cleanup once. Never accumulate more copies on API denial.
+    try {
+      if (podkiRemovePrevious(parent,name,receipt.previous,receipt.current)) {
+        delete receipt.previous;
+        props.setProperty(key,JSON.stringify(receipt));
+        files = [old];
+      }
+    } catch (ignored) { Logger.log('Podki cleanup deferred: ' + name); }
+  }
+  if (old && snap && snap.id === old.getId() && snap.raw === content) return;
+  if (files.length > 1) {
+    // Ambiguous generations: preserve every copy and update the active one.
+    retry('set_state_content',function(){ old.setContent(content); });
+    _podkiSnapshots[name] = {id:old.getId(),raw:content};
+    if (tracked) {
+      receipt.current.hash = podkiStateHash(content);
+      props.setProperty(key,JSON.stringify(receipt));
+    }
+    return;
+  }
+  var stage = name + '.pending.' + Utilities.getUuid();
+  var next = podkiRetry('podkiWriteStateFile','create_state',function() {
+    var pending = folder.getFilesByName(stage);
+    return pending.hasNext() ? pending.next() : folder.createFile(stage,content,MimeType.PLAIN_TEXT);
+  },context);
+  retry('verify_state',function() {
+    if (next.getSize() !== podkiBytes(content)) throw new Error('Temporary state upload length mismatch');
+  });
+  var saved = {current:{id:next.getId(),hash:podkiStateHash(content)}};
+  if (tracked) saved.previous = receipt.current;
+  podkiRetry('podkiWriteStateFile','publish_state',function() { next.setName(name); },context);
+  _podkiSnapshots[name] = {id:saved.current.id,raw:content};
+  retry('record_state',function(){ props.setProperty(key,JSON.stringify(saved)); });
+  if (!old) return;
+  try {
+    if (!tracked) {
+      old.setName(name + '.backup.' + old.getId());
+    } else if (!podkiRemovePrevious(parent,name,saved.previous,saved.current)) {
+      Logger.log('Podki cleanup deferred: ' + name);
+    }
+  } catch (ignored) { Logger.log('Podki cleanup deferred: ' + name); }
 }
 
 function podkiIsDeferred(error) {
@@ -2359,6 +2460,11 @@ function podkiIsDeferred(error) {
 
 function podkiWriteStateFile(folder, name, value) {
   var content = JSON.stringify(value), context = {file: name};
+  if (folder.getId && folder.getName &&
+      podkiRetry('podkiWriteStateFile','state_folder',function(){ return folder.getName(); },context) === 'קבצי מערכת' &&
+      [STATUS_FILE_NAME,HISTORY_FILE_NAME,EMAILS_FILE_NAME].indexOf(name) >= 0) {
+    return podkiRotateState(folder,name,content);
+  }
   var files = podkiRetry('podkiWriteStateFile', 'find_or_create_state', function() {
     var it = folder.getFilesByName(name), found = [];
     while (it.hasNext()) found.push(it.next());
@@ -2374,17 +2480,7 @@ function podkiWriteStateFile(folder, name, value) {
       files[0].setContent(content);
     }, context);
   }
-  for (var i = 1; i < files.length; i++) {
-    var duplicate = files[i];
-    try {
-      podkiRetry('podkiWriteStateFile', 'retire_duplicate', function() {
-        duplicate.setName(name + '.obsolete.' + duplicate.getId());
-        duplicate.setContent('');
-      }, context);
-    } catch (error) {
-      // The canonical write already succeeded.
-    }
-  }
+
 }
 
 function podkiUrl(url) {
