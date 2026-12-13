@@ -716,3 +716,22 @@ test('direct action beside search buttons and Hebrew setup guide with CDN animat
   assert.doesNotMatch(html,/test-key|Add script property|Save script properties/);
   assert.match(mails[0].body,/\nGEMINI_API_KEY\n/);
 });
+
+test('clean subjects retain separate conversations with identical titles and old replies',()=>{
+  const {message,results,run,mails,requests}=aiFixture();
+  for(const text of ['ראשונה','שנייה']) {
+    message(text);results.push(finishAI,textAI);
+  }
+  run();
+  assert.equal(mails[0].subject,'פודקי | תשובה');
+  assert.equal(mails[1].subject,mails[0].subject);
+  message('המשך\n\u202bבתאריך יום קודם\n> ציטוט',{getSubject:()=> 'Re: '+mails[0].subject,getBody:()=>mails[0].htmlBody});
+  results.push(finishAI,textAI);run();
+  const data=JSON.parse(requests[4].body.contents[0].parts[0].text);
+  assert.equal(data.history[0].request,'ראשונה');
+  assert.equal(data.request,'המשך');
+  message('ישן',{getSubject:()=> 'Re: פודקי | מייל קודם [AI-123456abcdef]'});
+  results.push(finishAI,textAI);run();
+  assert.match(mails[3].htmlBody,/podki-chat-123456abcdef/);
+  assert.doesNotMatch(mails[3].subject,/\[AI-/);
+});

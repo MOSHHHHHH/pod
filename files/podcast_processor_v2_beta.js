@@ -3701,7 +3701,7 @@ function aiRender(c,doc) {
     html+='<p>'+ask+'</p><b>'+code+'</b>';
   }
   var footer='אפשר להמשיך בשיחה באמצעות השבה למייל זה. תוכן ההודעה והציטוטים בה יועברו ל־Gemini. במסלול החינמי Google עשויה להשתמש בתוכן לשיפור מוצריה.';
-  return {shown:shown,plain:lines.join('\n')+'\n\n'+footer,html:_emailWrap(doc.subject,html+'<hr><p>'+footer+'</p>')};
+  return {shown:shown,plain:lines.join('\n')+'\n\n'+footer,html:_emailWrap(doc.subject,html+'<hr><p id="podki-chat-'+c.id+'">'+footer+'</p>')};
 }
 
 // Bounded user properties. Publish the new generation before retiring the old one.
@@ -3730,7 +3730,7 @@ function aiStore(p,id,s) {
       i=end;
     }
     if (index[id]) old.push(index[id]);
-    index[id]={time:now,n:n,prefix:prefix,size:podkiBytes(text)};
+    index[id]={time:now,n:n,prefix:prefix,size:podkiBytes(text),subjects:s.turns.map(function(t){return t.subjectHash;}).filter(Boolean)};
   }
   Object.keys(index).sort(function(a,b){return index[b].time-index[a].time;}).forEach(function(k,i){
     var m=index[k];
@@ -3763,7 +3763,7 @@ function aiCompact(c,doc) {
 }
 function aiInput(msg) {
   var subject=msg.getSubject().replace(/\[AI-[a-f0-9]{12}\]/ig,'').trim();
-  var body=msg.getPlainBody().replace(/\r/g,'').trim();
+  var body=msg.getPlainBody().replace(/[\r\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim();
   var split=body.search(/^(?:>|On .+wrote:|בתאריך .+|מאת:|From:|-----Original Message-----)/im);
   var request=(split<0?body:body.slice(0,split)).trim();
   var quote=split<0?'':body.slice(split);
@@ -3780,12 +3780,28 @@ function aiEligible(m,own) {
   return !!own && !m.isInTrash() && !m.isDraft() && address(m.getFrom())===own &&
     address(m.getTo())===PODKI_AI_ADDRESS && !m.getCc() && !m.getBcc();
 }
+function aiSubjectHash(subject) {
+  return podkiDigest(subject.trim().replace(/^(?:(?:re|השב|תגובה):\s*)+/i,'').trim()).slice(0,20);
+}
+function aiReplyId(msg,p) {
+  var subject=msg.getSubject(), legacy=subject.match(/\[AI-([a-f0-9]{12})\]/i);
+  if (legacy) return legacy[1].toLowerCase();
+  if (!/^(?:re|השב|תגובה):/i.test(subject)) return '';
+  var index=aiIndex(p);
+  // Only inspect the eligible reply itself. Gmail may prefix quoted HTML IDs.
+  var marker=msg.getBody && msg.getBody().match(/\bid=["'][^"']*?podki-chat-([a-f0-9]{12})["']/i);
+  if (marker && index[marker[1]]) return marker[1];
+  var hash=aiSubjectHash(subject);
+  var ids=Object.keys(index).filter(function(id){
+    return (index[id].subjects||[]).includes(hash);
+  });
+  return ids.length===1?ids[0]:'';
+}
 function aiHandle(c,msg) {
   var input=aiInput(msg), p=c.props, key=msg.getId();
-  var token=msg.getSubject().match(/\[AI-([a-f0-9]{12})\]/i);
   // Use the thread identifier only, never retrieve earlier message bodies.
   var conversation=msg.getThread ? msg.getThread().getId() : key;
-  c.id=token?token[1].toLowerCase():podkiDigest(conversation).split('').slice(0,12).map(function(x){return (x.charCodeAt(0)%16).toString(16);}).join('');
+  c.id=aiReplyId(msg,p)||podkiDigest(conversation).split('').slice(0,12).map(function(x){return (x.charCodeAt(0)%16).toString(16);}).join('');
   var s=c.s=aiLoad(p,c.id), doc;
   c.plan=[];
   if (s.lastDelivered===key) return;
@@ -3836,11 +3852,12 @@ function aiHandle(c,msg) {
   });
   if (c.plan.length && !c.confirm) _rssList=loadRssList(c.sys);
   var rendered=aiRender(c,doc);
-  podkiSendEmail({to:c.own,subject:doc.subject+' [AI-'+c.id+']',body:rendered.plain,
-    htmlBody:rendered.html,replyTo:PODKI_AI_ADDRESS},'ai:'+key);
+  var mail={to:c.own,subject:doc.subject,body:rendered.plain,
+    htmlBody:rendered.html,replyTo:PODKI_AI_ADDRESS};
+  podkiSendEmail(mail,'ai:'+key);
   delete s.work;
   s.lastDelivered=key;
-  s.turns.push({time:Date.now(),request:input.text.slice(0,400),reply:rendered.plain.slice(0,450),shown:rendered.shown});
+  s.turns.push({time:Date.now(),subjectHash:aiSubjectHash(mail.subject),request:input.text.slice(0,400),reply:rendered.plain.slice(0,450),shown:rendered.shown});
   aiCompact(c,doc);
   aiStore(p,c.id,s);
 }
