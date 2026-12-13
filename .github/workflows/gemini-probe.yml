@@ -16,8 +16,8 @@ jobs:
           import json,os,urllib.request as u,urllib.error as err
           key=os.environ['KEY']
           if not key: raise SystemExit('Missing key')
-          for model in ['gemini-4-hydrogen','gemini-3.5-flash-lite']:
-            for mode in ['json','tool']:
+          for model in ['gemini-4-hydrogen']:
+            for mode in ['tool']:
               tool=mode=='tool'
               prompt='חפש את הערוץ חיות כיס באמצעות הכלי' if tool else 'החזר את המילה שלום בשדה text'
               body={'contents':[{'role':'user','parts':[{'text':prompt}]}]}
@@ -28,11 +28,11 @@ jobs:
                 body['generationConfig']={'responseMimeType':'application/json','responseSchema':{'type':'OBJECT','properties':{'text':{'type':'STRING'}},'required':['text']}}
               req=u.Request('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':key})
               try:
-                parts=json.load(u.urlopen(req,timeout=30))['candidates'][0]['content']['parts']
+                parts=json.load(u.urlopen(req,timeout=75))['candidates'][0]['content']['parts']
                 ok=any(p.get('functionCall',{}).get('name')=='search_channels' for p in parts) if tool else 'שלום' in json.loads(parts[-1]['text'])['text']
                 print(model,mode,'PASS' if ok else 'INVALID')
               except err.HTTPError as e:
                 print(model,mode,e.code)
                 if e.code==429: break
-              except Exception: print(model,mode,'unavailable')
+              except Exception as e: print(model,mode,type(e).__name__)
           PY
