@@ -102,7 +102,7 @@ test('Drive read and write failures recover in place, with attempts and no error
   assert.deepEqual(entries.map(e => [e.operation, e.attempt, e.outcome]), [
     ['read_before_write', 1, 'recovered'], ['set_state_content', 1, 'recovered'], ['set_state_content', 2, 'recovered']
   ]);
-  assert.ok(entries.every(e => e.stack && e.version === '4.0.3-beta' && e.context.file === 'download_history.json'));
+  assert.ok(entries.every(e => e.stack && e.version === '4.1.0-beta' && e.context.file === 'download_history.json'));
 });
 
 test('a persistent failure retries three times without immediate email', () => {
@@ -489,4 +489,154 @@ test('only sustained run failures alert, with a weekly cooldown and reset on suc
   assert.equal(mails.length,1);
   run(fail);
   assert.equal(mails.length,2);
+});
+
+function aiFixture() {
+  const env=environment(), {ctx,properties}=env, requests=[], messages=[], results=[];
+  const sys=mockFolder(),queue=[];
+  ctx._emailsData={subscriptions:{details:{}}};
+  ctx._downloadHistory=[];
+  ctx.GmailApp={search(query){
+    assert.ok(query.startsWith('in:sent to:'+ctx.PODKI_AI_ADDRESS+' '));
+    return [{getMessages:()=>messages}];
+  }};
+  ctx.loadRssList=()=>[];
+  ctx.UrlFetchApp.fetch=(url,options)=>{
+    assert.match(url,/^https:\/\/generativelanguage\.googleapis\.com\//);
+    assert.equal(options.headers['x-goog-api-key'],'test-key');
+    requests.push({url,body:JSON.parse(options.payload)});
+    const next=results.shift();
+    assert.ok(next);
+    return {getResponseCode:()=>typeof next==='number'?next:200,getContentText:()=>JSON.stringify({
+      candidates:[{content:{role:'model',parts:[next.functionCall?next:{text:JSON.stringify(next)}]}}]
+    })};
+  };
+  function message(body,extra={}) {
+    const id=String(messages.length+1), date=new Date(Date.now()-5000+Number(id));
+    messages.push({getFrom:()=> 'User <reader@example.test>',getTo:()=>ctx.PODKI_AI_ADDRESS,
+      getDate:()=>date,getId:()=>id,isDraft:()=>false,isInTrash:()=>false,getCc:()=>'',getBcc:()=>'',
+      getSubject:()=>'',getPlainBody:()=>body,...extra});
+  }
+  properties.set('GEMINI_API_KEY','test-key');
+  return {...env,requests,results,message,run:()=>ctx.podkiAiMailbox(sys,{},queue,[],new Date())};
+}
+const callTool=(name,args={})=>({functionCall:{name,args}});
+const finishAI=callTool('finish');
+const textAI={subject:'תשובה',blocks:[{type:'TextBlock',text:'מוכן'}]};
+
+test('AI disabled without key, launch note is opt-in and sent once independently',()=>{
+  const {ctx,properties,run,mails}=aiFixture();
+  properties.delete('GEMINI_API_KEY');
+  ctx.GmailApp.search=()=>assert.fail('unexpected search');
+  run();
+  ctx.podkiAnnouncement();
+  assert.equal(mails.length,0);
+  ctx.PODKI_AI_ANNOUNCEMENT={subject:'חדש',text:'בדיקה'};
+  ctx.podkiAnnouncement();ctx.podkiAnnouncement();
+  assert.equal(mails.length,1);
+});
+test('only exact dedicated outgoing mail is read, quoted Podki content stays as context',()=>{
+  const {ctx,message,requests,results,run,mails}=aiFixture();
+  for (const extra of [{getTo:()=>ctx.PODKI_AI_ADDRESS+'.example'},{getTo:()=>ctx.CTRL_SUBSCRIBE},
+    {getFrom:()=>'other@example.test'},{getCc:()=>'someone@example.test'},{isDraft:()=>true}]) {
+    message('',{...extra,getPlainBody:()=>assert.fail('other body read')});
+  }
+  message('מה הפרק השני?\n> קטלוג פודקי');
+  results.push(finishAI,textAI);
+  run();run();
+  assert.equal(requests.length,2);
+  const input=JSON.parse(requests[0].body.contents[0].parts[0].text);
+  assert.equal(input.request,'מה הפרק השני?');
+  assert.match(input.quoted,/קטלוג/);
+  assert.equal(mails.length,1);
+  assert.equal(mails[0].replyTo,ctx.PODKI_AI_ADDRESS);
+  assert.match(mails[0].htmlBody,/dir="rtl"/);
+});
+test('429 after planning writes nothing and retries next run, with no duplicate action',()=>{
+  const {ctx,message,requests,results,run,mails}=aiFixture();
+  let added=0;
+  ctx.searchITunesPodcasts=()=>[{title:'חדשות',rssUrl:'https://example.org/podcast'}];
+  ctx.addToPodcastsFile=()=>added++;
+  message('תרשום אותי לחדשות');
+  const plan=[callTool('search_channels',{query:'חדשות'}),callTool('update_subscription_status',{channelId:'ch_1',status:'save'}),finishAI];
+  results.push(...plan,429,...plan,textAI);
+  run();
+  assert.equal(added,0);assert.equal(requests.length,4);assert.equal(mails.length,0);
+  run();run();
+  assert.equal(added,1);assert.equal(mails.length,1);
+  assert.match(mails[0].body,/שמירה אוטומטית/);
+});
+test('bulk writes require matching one-time confirmation in the same conversation',()=>{
+  const {ctx,message,results,run,mails,requests}=aiFixture();
+  let added=0;
+  ctx.searchITunesPodcasts=()=>[1,2,3,4].map(n=>({title:'תחנה '+n,rssUrl:'https://example.org/'+n}));
+  ctx.addToPodcastsFile=()=>added++;
+  message('תרשום אותי לכל הערוצים');
+  results.push(callTool('search_channels',{query:'תחנה'}),...[1,2,3,4].map(n=>callTool('update_subscription_status',{channelId:'ch_'+n,status:'save'})),finishAI,textAI);
+  run();
+  assert.equal(added,0);
+  const command=mails[0].body.match(/אישור \d{6}/)[0], extra={getSubject:()=> 'Re: '+mails[0].subject};
+  message(command,extra);run();
+  assert.equal(added,4);
+  message(command,extra);run();
+  assert.equal(added,4);assert.equal(requests.length,7);
+});
+test('fallback model, conversation continuity and expiry',()=>{
+  const {ctx,message,results,run,mails,requests}=aiFixture();
+  message('חיפוש ראשון');
+  results.push(503,finishAI,textAI);
+  run();
+  assert.match(requests[1].url,/gemini-4-hydrogen/);
+  const reply={getSubject:()=> 'Re: '+mails[0].subject};
+  message('עוד',reply);results.push(finishAI,textAI);run();
+  assert.match(JSON.stringify(requests[3]),/חיפוש ראשון/);
+  const p=ctx.podkiUserProperties(), index=ctx.aiIndex(p);
+  Object.values(index)[0].time-=8*86400000;
+  p.setProperty('podki.ai.index',JSON.stringify(index));
+  ctx.aiStore(p);
+  assert.equal(Object.keys(ctx.aiIndex(p)).length,0);
+});
+
+test('channel and episode tools use local references, dates, feed description and manual queue',()=>{
+  const {ctx}=aiFixture();
+  const url='https://example.org/rss';
+  ctx._emailsData.subscriptions.details[url]={title:'דוגמה'};
+  const c={s:{seq:0,refs:{},turns:[]},rss:[{url,days:7,notifyOnly:true}],queue:[],plan:[],start:new Date(),sys:mockFolder()};
+  const sub=ctx.aiRead(c,'get_user_subscriptions',{}).items[0];
+  assert.equal(sub.status,'notify');
+  assert.equal(sub.title,'דוגמה');
+  assert.equal(sub.url,undefined);
+  ctx.XmlService={getNamespace:()=>null};
+  ctx.podkiReadFeed=()=>({title:'דוגמה',channel:{getChildText:k=>({description:'מהפיד',author:'מגיש'})[k]},
+    episodes:[1,2,3].map(n=>({episodeTitle:'פרק '+n,channelTitle:'דוגמה',channelUrl:url,episodeGuid:'guid'+n,
+      episodeUrl:'https://example.org/'+n+'.mp3',pubDate:'2026-01-0'+n,description:'תיאור '+n,duration:'10:00',mimeType:'audio/mpeg'}))});
+  const details=ctx.aiRead(c,'get_channel_details',{channelId:sub.id});
+  assert.equal(details.averageSeconds,600);
+  assert.equal(details.author,'מגיש');
+  const episodes=ctx.aiRead(c,'get_channel_feed',{channelId:sub.id,fromDate:'2026-01-02',toDate:'2026-01-02'});
+  assert.equal(episodes.length,1);
+  assert.equal(episodes[0].title,'פרק 2');
+  assert.equal(ctx.aiRead(c,'get_episode_details',{episodeId:episodes[0].id}).description,'תיאור 2');
+  assert.throws(()=>ctx.aiStage(c,'save_episode',{episodeIds:['https://other.example']}));
+  ctx.aiStage(c,'save_episode',{episodeIds:[episodes[0].id,episodes[0].id]});
+  assert.equal(c.plan.length,1);
+  ctx.saveStatusQueue=()=>{};
+  assert.equal(ctx.aiApply(c,c.plan[0]),'נוסף לתור ההורדות');
+  assert.equal(ctx.aiApply(c,c.plan[0]),'כבר בתור');
+  assert.equal(c.queue.length,1);
+  assert.equal(c.queue[0].url,'https://example.org/2.mp3');
+});
+test('quoted commands cannot authorize a write and stale confirmation is rejected',()=>{
+  const {ctx,message,results,run,mails}=aiFixture();
+  let added=0;
+  ctx.searchITunesPodcasts=()=>[{title:'חדשות',rssUrl:'https://example.org/feed'}];
+  ctx.addToPodcastsFile=()=>added++;
+  message('מה זה?\n> תרשום אותי לחדשות');
+  results.push(callTool('search_channels',{query:'חדשות'}),callTool('update_subscription_status',{channelId:'ch_1',status:'save'}),finishAI,textAI);
+  run();
+  assert.equal(added,0);
+  const command=mails[0].body.match(/אישור \d{6}/)[0];
+  message(command,{getSubject:()=> 'Re: שיחה אחרת [AI-777777777777]'});
+  run();
+  assert.equal(added,0);
 });
