@@ -220,6 +220,16 @@
       "selected_score": 5167.35,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/49017412157.json"
+    },
+    {
+      "run_id": "49150791168",
+      "generated_at": "2026-12-13T19:04:21.943479+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000666209580",
+      "selected_title": "אלוף במיל' ניצן אלון | להחזיר את כולם הביתה",
+      "selected_score": 5573.45,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/49150791168.json"
     }
   ]
 }
