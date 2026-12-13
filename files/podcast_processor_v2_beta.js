@@ -3303,6 +3303,14 @@ var PODKI_AI_MODELS = ['gemini-3.5-flash-lite','gemini-4-hydrogen'];
 var PODKI_AI_ANNOUNCEMENT = true;
 var PODKI_AI_WEEK = 7*86400000;
 
+var PODKI_CHAT_GIF='https://cdn.jsdelivr.net/gh/MOSHHHHHH/pod@6ddbbfccad07332b9434f88da71bf0276a666b2d/assets/podki/direct-mail.gif';
+function aiConversationDemo(needsKey) {
+  var heading=needsKey?'אחרי חיבור המפתח, כך אפשר לדבר איתי במייל':'כך אפשר להמשיך איתי את השיחה';
+  return '<h3>'+heading+'</h3><a href="'+PODKI_CHAT_GIF+'">'+
+    '<img width="560" style="display:block;width:100%;max-width:560px;height:auto;border-radius:12px;" src="'+PODKI_CHAT_GIF+'" '+
+    'alt="מבקשים שני פרקים על החלל, לוחצים על השב וכותבים שמור לי את הפרק הראשון בדרייב. פודקי מאשר שהפרק נוסף לתור."></a>'+
+    '<p><a href="'+PODKI_CHAT_GIF+'">לצפייה בהדגמת השיחה בחלון נפרד</a></p>';
+}
 function aiSetupDemo() {
   var src='https://cdn.jsdelivr.net/gh/MOSHHHHHH/pod@6f21613483a76968658be3caec96d97b906848aa/assets/podki/key-setup.gif';
   return '<p><b>כך זה נראה בהגדרות הפרויקט</b></p><a href="'+src+'"><img width="560" style="display:block;width:100%;max-width:560px;height:auto;border-radius:12px;" src="'+src+'" alt="הדגמה של גלילה לתחתית ההגדרות, הוספת מאפיין ושמירה"></a>'+
@@ -3361,6 +3369,10 @@ function aiGuide(to,launch,deliveryKey) {
       (url?'<br><a style="color:#1d4ed8;font-weight:bold" href="'+escapeHtml(url)+'">'+label+'</a>':'')+'</li>';
   });
   html+='</ol>'+aiSetupDemo()+end.map(function(t,i){return i===2?'<h3>'+t+'</h3>':para(t);}).join('');
+  if (!launch) {
+    html+=aiConversationDemo(true);
+    end.push('הדגמת שיחה אחרי חיבור המפתח\n'+PODKI_CHAT_GIF);
+  }
   podkiSendEmail({to:to,subject:title,body:plain.concat(end).join('\n\n'),htmlBody:_emailWrap(title,html),podkiDirect:true},deliveryKey);
 }
 function podkiAnnouncement() {
@@ -3398,8 +3410,10 @@ function aiWelcome(p,key,own,rss,start) {
     'אני בודק בקשות בדרך כלל פעם בשעה. הכפתורים הרגילים תמיד נשארים זמינים.',
     'הודעות לכתובת הזו, כולל הציטוטים שבהן, מועברות לעיבוד ב־Gemini. אין לשלוח לי מפתח או פרטים רגישים.','שלך, פודקי'];
   var title='פודקי | אפשר להתחיל לדבר איתי';
-  podkiSendEmail({to:own,subject:title,body:parts.join('\n\n'),podkiDirect:true,
-    htmlBody:_emailWrap(title,parts.map(function(t){return '<p>'+escapeHtml(t)+'</p>';}).join(''))},receipt);
+  podkiSendEmail({to:own,subject:title,body:parts.join('\n\n')+'\n\nהדגמת שיחה\n'+PODKI_CHAT_GIF,podkiDirect:true,
+    htmlBody:_emailWrap(title,parts.map(function(t,i){
+      return '<p>'+escapeHtml(t)+'</p>'+(i===4?aiConversationDemo(false):'');
+    }).join(''))},receipt);
   p.setProperty(receipt,'sent');
 }
 function aiClean(value,max) {

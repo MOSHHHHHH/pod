@@ -735,3 +735,20 @@ test('clean subjects retain separate conversations with identical titles and old
   assert.match(mails[3].htmlBody,/podki-chat-123456abcdef/);
   assert.doesNotMatch(mails[3].subject,/\[AI-/);
 });
+
+test('conversation animation is shown once in personal welcome and missing-key guidance only',()=>{
+  const {ctx,mails,results,properties,run}=aiFixture();
+  properties.delete('podki.ai.welcome.v1');
+  results.push({hello:'ברוך הבא',first:'דוגמה',second:'עוד דוגמה'});
+  run();
+  ctx.aiGuide('reader@example.test',false,'missing-demo');
+  ctx.aiGuide('reader@example.test',true,'launch-demo');
+  assert.equal(mails.length,3);
+  for(const mail of mails.slice(0,2)){
+    assert.equal(mail.htmlBody.split('src="'+ctx.PODKI_CHAT_GIF+'"').length,2);
+    assert.ok(mail.body.includes(ctx.PODKI_CHAT_GIF));
+  }
+  assert.ok(!mails[0].htmlBody.includes('key-setup.gif'));
+  assert.ok(mails[1].htmlBody.includes('key-setup.gif'));
+  assert.ok(!mails[2].htmlBody.includes('direct-mail.gif'));
+});
