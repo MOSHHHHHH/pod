@@ -250,6 +250,16 @@
       "selected_score": 4979.8,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/49682569120.json"
+    },
+    {
+      "run_id": "49832019706",
+      "generated_at": "2026-12-16T15:24:01.064953+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000807361549",
+      "selected_title": "פרופ' איציק בן ישראל: בגלל נתניהו איראן קרובה מתמיד לפצצה, ישראל זנחה את תפיסת הביטחון האסטרטגית שלה",
+      "selected_score": 6364.5,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/49832019706.json"
     }
   ]
 }
