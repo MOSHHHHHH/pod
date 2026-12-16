@@ -240,6 +240,16 @@
       "selected_score": 4661.7,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/49389859442.json"
+    },
+    {
+      "run_id": "49682569120",
+      "generated_at": "2026-12-16T00:21:33.201897+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000716186299",
+      "selected_title": "מנכ\"ל רכבת ישראל בראיון מיוחד לתל אביב 360",
+      "selected_score": 4979.8,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/49682569120.json"
     }
   ]
 }
