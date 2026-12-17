@@ -260,6 +260,16 @@
       "selected_score": 6364.5,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/49832019706.json"
+    },
+    {
+      "run_id": "50036764246",
+      "generated_at": "2026-12-17T10:57:33.584915+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000805955695",
+      "selected_title": "מדד המעניינות פותח פער על תל אביב וסוגר מול הנאסדק. סיכום רבעון 3 (חלק ב') | המשקיע החרוץ #16",
+      "selected_score": 5698.0,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/50036764246.json"
     }
   ]
 }
