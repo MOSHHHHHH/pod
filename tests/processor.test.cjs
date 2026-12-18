@@ -6,7 +6,7 @@ const source = fs.readFileSync(require('node:path').join(__dirname,'../files/pod
 const iterator = values => { let i=0; return {hasNext:()=>i<values.length,next:()=>values[i++]}; };
 function folder(texts=[]) {
   const files=texts.map(text=>file('podcasts.txt',text));
-  function file(name,text) {return {name,text,trashed:false,getMimeType:()=> 'text/plain',getBlob(){return {getDataAsString:()=>this.text};},setTrashed(v){this.trashed=v;}};}
+  function file(name,text) {return {name,text,setContent(value){this.text=value;},trashed:false,getMimeType:()=> 'text/plain',getBlob(){return {getDataAsString:()=>this.text};},setTrashed(v){this.trashed=v;}};}
   return {files,getFilesByName:name=>iterator(files.filter(f=>f.name===name&&!f.trashed)),createFile(name,text){const f=file(name,text);files.push(f);return f;}};
 }
 function xmlItem(fields={}) {
@@ -14,9 +14,17 @@ function xmlItem(fields={}) {
   return {getChildText:name=>fields[name] || '',getChild(name){return name==='enclosure'?{getAttribute:k=>({getValue:()=>k==='url'?(fields.audio||'https://audio.test/1.mp3'):'audio/mpeg'})}:null;}};
 }
 function setup(items=[xmlItem()]) {
-  const mails=[];
+  const mails=[], properties=new Map();
+  const props={
+    getProperty:key=>properties.get(key)??null, getProperties:()=>Object.fromEntries(properties),
+    setProperty:(key,value)=>properties.set(key,value), deleteProperty:key=>properties.delete(key)
+  };
   const ch={getChildText:n=>({title:'ערוץ Test',author:'מחבר'})[n] || '',getChildren:()=>items,getChild:()=>null};
-  const ctx={console,Date,JSON,Math,Utilities:{getUuid:require('node:crypto').randomUUID,newBlob:(text,type,name)=>({getBytes:()=>[...Buffer.from(String(text),'utf8')],getDataAsString:()=>String(text),getContentType:()=>type,getName:()=>name})},Logger:{log(){}},MimeType:{PLAIN_TEXT:'text/plain',GOOGLE_DOCS:'docs'},
+  const ctx={console,Date,JSON,Math,PropertiesService:{getUserProperties:()=>props,getScriptProperties:()=>props},
+    Utilities:{formatDate:d=>d.toISOString().slice(0,10),sleep(){},
+      computeDigest:(_,value)=>[...require('node:crypto').createHash('sha256').update(value).digest()],
+      DigestAlgorithm:{SHA_256:'sha256'},base64EncodeWebSafe:value=>Buffer.from(value).toString('base64url'),
+      getUuid:require('node:crypto').randomUUID,newBlob:(text,type,name)=>({getBytes:()=>[...Buffer.from(String(text),'utf8')],getDataAsString:()=>String(text),getContentType:()=>type,getName:()=>name})},Logger:{log(){}},MimeType:{PLAIN_TEXT:'text/plain',GOOGLE_DOCS:'docs'},
     Session:{getEffectiveUser:()=>({getEmail:()=> 'me@test.invalid'})},
     MailApp:{sendEmail:m=>mails.push(m)},GmailApp:{search:()=>[]},
     UrlFetchApp:{fetch:()=>({getResponseCode:()=>200,getContentText:()=>'<rss/>'})},
@@ -71,11 +79,11 @@ test('all three modes have correct subscription controls plus unchanged catalog 
   for(const mode of ['none','regular','notify']) {
     ctx._rssList=mode==='none'?[]:[{url:feed,notifyOnly:mode==='notify'}];
     const b=buttons(ctx.buildChannelControlButtons('שם',feed));
-    assert.equal(b.length,3);assert.equal(b.filter(x=>x.label==='קבל פרקים').length,1);
+    assert.equal(b.length,3);assert.equal(b.filter(x=>x.label==='קבל קטלוג פרקים').length,1);
     assert.equal(b.some(x=>x.label==='הסר'),mode!=='none');
     assert.equal(b.some(x=>x.label==='הירשם'),mode!=='regular');
     assert.equal(b.some(x=>x.label==='הירשם להתראות בלבד'),mode!=='notify');
-    const catalog=b.find(x=>x.label==='קבל פרקים');assert.equal(new URL('mailto:'+catalog.uri).searchParams.get('subject'),feed);
+    const catalog=b.find(x=>x.label==='קבל קטלוג פרקים');assert.equal(new URL('mailto:'+catalog.uri).searchParams.get('subject'),feed);
   }
 });
 test('weekly separates notification items from failure counts, retains them after failure',()=>{
@@ -122,7 +130,7 @@ test('welcome contains parseable TXT example for both modes and 30-day scanning'
 });
 test('catalog keeps channel actions and per-episode requests including no-GUID case',()=>{
   const {ctx,mails}=setup([xmlItem({guid:''})]);ctx._rssList=[{url:feed,notifyOnly:true}];ctx.sendEpisodeCatalogEmail(feed,new Date());
-  const b=buttons(mails[0].htmlBody);assert.equal(b.length,7);assert.ok(b.some(x=>x.label===ctx.CTRL_GET_EPISODE && x.uri===ctx.CTRL_GET_EPISODE));assert.ok(b.some(x=>x.label==='קבל פרקים'));assert.ok(b.some(x=>x.label==='קבל פרק'));
+  const b=buttons(mails[0].htmlBody);assert.equal(b.length,8);assert.ok(b.some(x=>x.label===ctx.CTRL_GET_EPISODE && x.uri===ctx.CTRL_GET_EPISODE));assert.ok(b.some(x=>x.label==='קבל קטלוג פרקים'));assert.ok(b.some(x=>x.label==='קבל פרק'));
   const payload=JSON.parse(new URL('mailto:'+b.find(x=>x.label==='קבל פרק').uri).searchParams.get('subject'));assert.equal(payload.episodeGuid,'https://audio.test/1.mp3');
 });
 test('same Gmail conversation can change mode more than once and messages apply chronologically',()=>{
@@ -143,7 +151,7 @@ function mainSetup({notifyOnly=false,queue=[],noSubscriptions=false}={}) {
   let released=0,downloads=0,lrc=0;
   ctx.LockService={getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>released++})};
   ctx.submitUserDataToForm=()=>{};ctx.getFreeStorageBytes=()=>10*1024**3;
-  ctx.getOrCreateFolder=()=>({getFilesByName:()=>iterator([])});ctx.savePodcastCoverArt=()=>{};
+  ctx.getOrCreateFolder=()=>({getFiles:()=>iterator([]),getFilesByName:()=>iterator([])});ctx.savePodcastCoverArt=()=>{};
   ctx.createLrcFile=()=>lrc++;
   ctx.downloadAndSaveAudio=()=>{downloads++;return {success:true,fileId:'saved-file'};};
   const mainFolder={getFoldersByName:()=>iterator([])};
@@ -151,7 +159,7 @@ function mainSetup({notifyOnly=false,queue=[],noSubscriptions=false}={}) {
 }
 test('full hourly run downloads normally, preserves metadata and releases its lock',()=>{
   const {ctx,sys,mainFolder,stats}=mainSetup();ctx.main(sys,mainFolder);
-  assert.equal(stats().downloads,1);assert.equal(stats().lrc,1);assert.equal(stats().released,1);
+  assert.equal(stats().downloads,1);assert.equal(stats().lrc,0);assert.equal(stats().released,1);
   const history=ctx.loadDownloadHistory(sys);assert.equal(history.length,1);
   assert.equal(ctx.loadStatusQueue(sys).length,0);
   const weekly=Object.values(ctx._emailsData.weekly.channels)[0];assert.equal(weekly.rssUrl,feed);
@@ -174,7 +182,7 @@ test('large-file downloader resumes the original session and uses correct byte r
   const {ctx}=setup();ctx.ScriptApp={getOAuthToken:()=> 'mock-token'};const calls=[];
   const chunk=15*1024*1024,total=chunk+100;
   ctx.UrlFetchApp.fetch=(url,options)=>{
-    calls.push({url,options});return url==='session'?{getResponseCode:()=>200,getContentText:()=>'{"id":"file"}'}:{getResponseCode:()=>206,getContent:()=>[0]};
+    calls.push({url,options});return url==='session'?{getResponseCode:()=>200,getContentText:()=>'{"id":"file"}'}:{getResponseCode:()=>206,getContent:()=>Array(100).fill(0)};
   };
   const result=ctx.downloadChunked('audio','file.mp3','audio/mpeg',null,total,new Date(),{uploadUrl:'session',offset:chunk});
   assert.equal(result.success,true);assert.equal(result.fileId,'file');assert.equal(calls.length,2);
@@ -240,14 +248,14 @@ test('large selections resume from saved item cursor and fetch a feed once per r
   ctx.podkiPumpJobs(sys,q,null,new Date());assert.equal(q.length,45);assert.equal(ctx.podkiState().jobs.length,0);assert.equal(fetches,1);
   assert.equal(q.every(x=>x.source==='manual'),true);
 });
-test('a failed confirmation send retains resolved episodes without downloading duplicates',()=>{
+test('a failed lookup notice send retains resolved episodes without downloading duplicates',()=>{
   const {ctx}=setup(),sys=folder(),q=[];ctx._sysFolder=sys;
-  ctx.podkiEnqueueJob('episodes',[{channelUrl:feed,episodeGuid:'guid-1'}],'one');
-  ctx.MailApp.sendEmail=()=>{throw Error('quota');};ctx.podkiPumpJobs(sys,q,null,new Date());assert.equal(q.length,1);assert.equal(ctx.podkiState().jobs[0].index,1);
+  ctx.podkiEnqueueJob('episodes',[{channelUrl:feed,episodeGuid:'guid-1'},{channelUrl:feed,episodeGuid:'missing'}],'one');
+  ctx.MailApp.sendEmail=()=>{throw Error('quota');};ctx.podkiPumpJobs(sys,q,null,new Date());assert.equal(q.length,1);assert.equal(ctx.podkiState().jobs[0].index,2);
   ctx.MailApp.sendEmail=()=>{};ctx.podkiPumpJobs(sys,q,null,new Date());assert.equal(q.length,1);assert.equal(ctx.podkiState().jobs.length,0);
 });
-test('safe state writes keep the original JSON if creating replacement fails',()=>{
-  const {ctx}=setup(),sys=folder();const original=sys.createFile('emails.json','{"safe":true}');sys.createFile=()=>{throw Error('Drive unavailable');};
+test('safe state writes keep the original JSON if updating in place fails',()=>{
+  const {ctx}=setup(),sys=folder();const original=sys.createFile('emails.json','{"safe":true}');original.setContent=()=>{throw Error('Drive unavailable');};
   assert.throws(()=>ctx.saveEmailsData(sys,{changed:true}));assert.equal(original.trashed,false);assert.equal(original.text,'{"safe":true}');
 });
 test('catalog is attached for a small feed while preserving inline episode actions',()=>{
@@ -271,14 +279,14 @@ test('catalog data escapes hostile feed markup without losing episode text',()=>
   const embedded=html.match(/id="catalog-data">([\s\S]*?)<\/script>/)[1];assert.doesNotMatch(embedded,/<img/);assert.equal(JSON.parse(embedded).episodes[0].episodeTitle,title);
 });
 test('weekly report splits by UTF-8 bytes and retries only unsent parts, retaining new events',()=>{
-  const {ctx,mails}=setup(),sys=folder(),d=ctx._emailsData;ctx.PODKI_BODY_BYTES=12000;
-  d.weekly.channels[feed]={title:'ערוץ',rssUrl:feed,items:Array.from({length:14},(_,i)=>({episodeTitle:'עברית '+i,status:'success',pubDate:'today'}))};
-  let attempts=0;ctx.MailApp.sendEmail=m=>{if(++attempts===2)throw Error('temporary');mails.push(m);};
+  const {ctx,mails}=setup(),sys=folder(),d=ctx._emailsData;ctx.PODKI_BODY_BYTES=19000;
+  d.weekly.channels[feed]={title:'ערוץ',rssUrl:feed,items:Array.from({length:60},(_,i)=>({episodeTitle:'עברית '+i,status:'success',pubDate:'today'}))};
+  let attempts=0;ctx.MailApp.sendEmail=m=>{if(++attempts===2)throw Error('quota');mails.push(m);};
   assert.equal(ctx.sendWeeklyEmail(sys,d,[{url:feed}],null),false);assert.equal(d.weekly.delivery.next,1);const total=d.weekly.delivery.pages.length;assert.ok(total>1);
   ctx.addToWeeklyPending(d,{rssUrl:feed,url:'new',channelTitle:'ערוץ',episodeTitle:'אירוע חדש'},'notification',null);
   ctx.MailApp.sendEmail=m=>mails.push(m);assert.equal(ctx.sendWeeklyEmail(sys,d,[{url:feed}],null),true);
   assert.equal(mails.length,total);assert.equal(Object.values(d.weekly.channels)[0].items[0].episodeTitle,'אירוע חדש');
-  for(const m of mails)assert.ok(Buffer.byteLength(m.htmlBody,'utf8')<15000);
+  for(const m of mails)assert.ok(Buffer.byteLength(m.htmlBody,'utf8')<=ctx.PODKI_BODY_BYTES);
 });
 test('Apple episode search uses episodeGuid rather than trackId and caches full audio fallback',()=>{
   const {ctx}=setup();let requested='';
@@ -295,7 +303,7 @@ test('untrusted attachment audio URLs cannot bypass feed resolution',()=>{
   assert.equal(r.status,'failed');assert.equal(q.length,0);
 });
 test('every JS email carries the Podki sender, image and both universal action buttons',()=>{
-  const {ctx,mails}=setup();ctx.sendMissingRssFileEmail();ctx.sendFailureEmail({channelTitle:'ערוץ',rssUrl:feed,episodeTitle:'פרק'},'HTTP 500');ctx.sendNoResultsEmail('nothing');
+  const {ctx,mails}=setup();ctx.sendMissingRssFileEmail();ctx.podkiSendNotice({errors:['HTTP 500']});ctx.sendNoResultsEmail('nothing');
   for(const m of mails){assert.equal(m.name,'פודקי — בוט הפודקאסטים שלך');assert.match(m.htmlBody,/assets\/podki\//);assert.ok(buttons(m.htmlBody).some(x=>x.label==='חפש פרק'));assert.ok(buttons(m.htmlBody).some(x=>x.label==='חפש ערוץ'));}
 });
 test('full hourly run processes a no-subject attachment using existing GS entry point',()=>{
@@ -342,7 +350,11 @@ test('separate single-episode emails share one persisted confirmation batch',()=
   const {ctx,mails}=setup(items),sys=folder(),q=[];ctx._sysFolder=sys;
   items.forEach((_,i)=>ctx.processGetEpisodeEmail(incoming(JSON.stringify({channelUrl:feed,episodeGuid:'g'+i}),[],'mail-'+i),q,[],null,new Date()));
   ctx.podkiPumpJobs(sys,q,null,new Date());
-  assert.equal(mails.length,1);assert.equal(q.length,3);assert.equal(ctx.podkiState().jobs.length,0);
+  assert.equal(mails.length,0);
+  assert.equal(q.length,3);
+  while(q.length) ctx.podkiFinishDownload(sys,q,0,q[0],{url:q[0].url,fileId:'saved-'+q.length});
+  ctx.podkiSendCompletedRequests(sys,q,null,new Date());
+  assert.equal(mails.length,1);assert.equal(ctx.podkiState().jobs.length,0);
   for(let i=0;i<3;i++){assert.match(mails[0].htmlBody,new RegExp('Requested '+i));assert.ok(ctx.podkiState().receipts['subject:mail-'+i]);}
 });
 test('merged JSON selection IDs remain deduplicated before and after a retry',()=>{
@@ -350,10 +362,15 @@ test('merged JSON selection IDs remain deduplicated before and after a retry',()
   const {ctx,mails}=setup(items),sys=folder(),q=[];ctx._sysFolder=sys;
   ['a','b'].forEach(id=>ctx.processGetEpisodeEmail(incoming('',[attachment(selection(id,[{channelUrl:feed,episodeGuid:id}]))],id),q,[],null,new Date()));
   ctx.MailApp.sendEmail=()=>{throw Error('quota');};ctx.podkiPumpJobs(sys,q,null,new Date());
-  assert.equal(q.length,2);assert.equal(ctx.podkiState().jobs.length,1);
+  assert.equal(q.length,2);assert.equal(ctx.podkiState().jobs.length,0);
+  while(q.length) ctx.podkiFinishDownload(sys,q,0,q[0],{url:q[0].url,fileId:'saved-'+q.length});
+  ctx.podkiSendCompletedRequests(sys,q,null,new Date());
+  assert.equal(ctx._emailsData.explicitCompletion.delivery.next,0);
   assert.equal(ctx.podkiEnqueueJob('episodes',[{channelUrl:feed,episodeGuid:'b'}],'selection:b'),false);
   const restarted=setup(items);restarted.ctx._emailsData=JSON.parse(JSON.stringify(ctx._emailsData));restarted.ctx._sysFolder=sys;
-  restarted.ctx.podkiPumpJobs(sys,q,null,new Date());assert.equal(restarted.mails.length,1);assert.equal(q.length,2);
+  restarted.ctx.podkiSendCompletedRequests(sys,q,null,new Date());
+  assert.equal(restarted.mails.length,1);assert.equal(q.length,0);
+  assert.equal(Object.keys(restarted.ctx._emailsData.explicitCompletion.items).length,0);
   assert.equal(restarted.ctx.podkiEnqueueJob('episodes',[{channelUrl:feed,episodeGuid:'b'}],'selection:b'),false);
 });
 test('new episode requests join an unfinished batch without losing resolved work',()=>{
@@ -363,6 +380,8 @@ test('new episode requests join an unfinished batch without losing resolved work
   ctx.podkiEnqueueJob('episodes',[{channelUrl:feed,episodeGuid:'missing',episodeTitle:'Missing episode'}],'next');
   ctx.MailApp.sendEmail=m=>mails.push(m);ctx.podkiPumpJobs(sys,q,null,new Date());
   assert.equal(mails.length,1);assert.equal(q.length,1);assert.match(mails[0].htmlBody,/Missing episode/);
+  const retry=buttons(mails[0].htmlBody).find(b=>b.label==='בקש את הפרק שוב');
+  assert.deepEqual(JSON.parse(new URL('mailto:'+retry.uri).searchParams.get('subject')),{channelUrl:feed,episodeGuid:'missing'});
   assert.ok(ctx.podkiState().receipts.first);assert.ok(ctx.podkiState().receipts.next);
 });
 test('partly delivered summaries stay frozen while other episode jobs combine',()=>{
@@ -413,7 +432,7 @@ test('episode search groups interleaved results by feed and keeps every episode 
   ctx.podkiSendEpisodeSearch('בדיקה',null);
   const html=mails[0].htmlBody;
   assert.equal((html.match(/data-channel=/g)||[]).length,2);
-  assert.equal(buttons(html).filter(b=>b.label==='קבל פרקים').length,2);
+  assert.equal(buttons(html).filter(b=>b.label==='קבל קטלוג פרקים').length,2);
   assert.ok(html.indexOf('>ראשון</h3>')<html.indexOf('>שלישי</h3>'));assert.ok(html.indexOf('>שלישי</h3>')<html.indexOf('>שני</h3>'));
   assert.match(html,/&lt;script&gt;bad&lt;\/script&gt;/);
   const requests=buttons(html).filter(b=>b.label==='קבל פרק').map(b=>JSON.parse(new URL('mailto:'+b.uri).searchParams.get('subject')));
@@ -431,14 +450,14 @@ test('selection confirmation groups mixed statuses under one card per feed',()=>
     {channelUrl:'https://a/feed',channelTitle:'A',episodeTitle:'A2',status:'failed',error:'<error>'}],null);
   const html=mails[0].htmlBody;
   assert.equal((html.match(/data-channel=/g)||[]).length,2);
-  assert.equal(buttons(html).filter(b=>b.label==='קבל פרקים').length,2);
+  assert.equal(buttons(html).filter(b=>b.label==='קבל קטלוג פרקים').length,2);
   assert.ok(html.indexOf('>A1</p>')<html.indexOf('>A2</p>'));assert.ok(html.indexOf('>A2</p>')<html.indexOf('>B1</p>'));
   assert.match(html,/נוסף לתור/);assert.match(html,/כבר ממתין בתור/);assert.match(html,/לא נוסף לתור — &lt;error&gt;/);
   assert.match(html,/1 פרקים נוספו לתור, 1 כבר ממתינים, ו-1 לא נוספו/);
 });
 
 test('large grouped confirmations split between episodes and retry only unsent pages',()=>{
-  const {ctx,mails}=setup();ctx.PODKI_BODY_BYTES=14000;
+  const {ctx,mails}=setup();ctx.PODKI_BODY_BYTES=22000;
   const results=Array.from({length:45},(_,i)=>({channelUrl:feed,channelTitle:'ערוץ',episodeTitle:'פרק-'+i+' '+('תיאור '.repeat(30)),status:'queued'}));
   const job={summaryIndex:0};ctx.podkiState().jobs.push(job);
   let attempts=0;ctx.MailApp.sendEmail=m=>{if(++attempts===2)throw Error('quota');mails.push(m);};
@@ -483,7 +502,7 @@ test('episode search caps Apple results at twenty even when the service returns 
 });
 
 test('long episode search is capped across pages and resumes without refetching or resending',()=>{
-  const {ctx,mails}=setup(),sys=folder();ctx._sysFolder=sys;ctx.PODKI_BODY_BYTES=14000;
+  const {ctx,mails}=setup(),sys=folder();ctx._sysFolder=sys;ctx.PODKI_BODY_BYTES=22000;
   let searches=0;ctx.podkiSearchEpisodes=()=>{searches++;return Array.from({length:25},(_,i)=>({channelUrl:feed,channelTitle:'ערוץ',episodeGuid:'g'+i,episodeTitle:'Result '+i,description:'מידע '.repeat(70)}));};
   ctx.podkiEnqueueJob('search',{query:'query'},'search-test');
   let sends=0;ctx.MailApp.sendEmail=m=>{if(++sends===2)throw Error('quota');mails.push(m);};
@@ -501,7 +520,7 @@ test('long episode search is capped across pages and resumes without refetching 
 });
 
 test('long channel search keeps at most twenty results and resumes saved pages before another API call',()=>{
-  const {ctx,mails}=setup(),sys=folder();ctx._sysFolder=sys;ctx.PODKI_BODY_BYTES=14000;
+  const {ctx,mails}=setup(),sys=folder();ctx._sysFolder=sys;ctx.PODKI_BODY_BYTES=22000;
   const results=Array.from({length:25},(_,i)=>({title:'ערוץ '+i,rssUrl:'https://feed.test/'+i,author:'מחבר '.repeat(45),episodeCount:10}));
   let sends=0;ctx.MailApp.sendEmail=m=>{if(++sends===2)throw Error('quota');mails.push(m);};
   assert.throws(()=>ctx.sendPodcastSearchResultsEmail('query',results,null),/quota/);
@@ -510,7 +529,7 @@ test('long channel search keeps at most twenty results and resumes saved pages b
   const response=ctx.processSubscribeEmail(incoming('query'),sys,[],null,new Date());
   assert.equal(response.type,'subscribe_search');assert.equal(response.count,20);assert.equal(ctx._emailsData.pendingSearches.query,undefined);
   assert.equal(mails.length,delivery.pages.length);
-  const catalogs=mails.flatMap(m=>buttons(m.htmlBody).filter(b=>b.label==='קבל פרקים'));assert.equal(catalogs.length,20);
+  const catalogs=mails.flatMap(m=>buttons(m.htmlBody).filter(b=>b.label==='קבל קטלוג פרקים'));assert.equal(catalogs.length,20);
   for(const m of mails)assert.ok(Buffer.byteLength(m.htmlBody,'utf8')<=ctx.PODKI_BODY_BYTES);
 });
 
@@ -540,7 +559,7 @@ test('weekly report groups active episodes under one channel header per RSS URL'
   assert.equal(ctx.sendWeeklyEmail(folder(),d,subscriptions,null),true);
   assert.equal(mails.length,1);
   const html=mails[0].htmlBody,actions=buttons(html);
-  assert.equal(actions.filter(x=>x.label==='קבל פרקים').length,2);
+  assert.equal(actions.filter(x=>x.label==='קבל קטלוג פרקים').length,2);
   assert.equal(actions.filter(x=>x.label==='קבל פרק').length,2);
   for(const name of ['First episode','Second episode','Third episode']){
     assert.equal(html.split(name).length-1,1);
@@ -553,7 +572,7 @@ test('weekly report groups active episodes under one channel header per RSS URL'
 test('weekly oversized feed keeps a single channel header per page, all episodes and safe byte limits',()=>{
   const {ctx,mails}=setup(),d=ctx._emailsData,sys=folder();
   const url='https://feeds.test/large';
-  ctx.PODKI_BODY_BYTES=14000;
+  ctx.PODKI_BODY_BYTES=22000;
   d.weekly.channels[url]={title:'ערוץ ארוך',rssUrl:url,items:Array.from({length:12},(_,i)=>({
     episodeTitle:'Test episode '+i+' '+('תוכן '.repeat(20)),status:'notification',guid:'g'+i
   }))};
@@ -563,7 +582,7 @@ test('weekly oversized feed keeps a single channel header per page, all episodes
   for(let i=0;i<12;i++)assert.equal(all.split('Test episode '+i+' ').length-1,1);
   for(const m of mails){
     assert.ok(Buffer.byteLength(m.htmlBody,'utf8')<=ctx.PODKI_BODY_BYTES);
-    assert.equal(buttons(m.htmlBody).filter(x=>x.label==='קבל פרקים').length,1);
+    assert.equal(buttons(m.htmlBody).filter(x=>x.label==='קבל קטלוג פרקים').length,1);
   }
   assert.equal(mails.flatMap(m=>buttons(m.htmlBody)).filter(x=>x.label==='קבל פרק').length,12);
 });
@@ -575,7 +594,7 @@ test('weekly inactive subscriptions deduplicate identical URLs without dropping 
   d.subscriptions.details[b]={title:'כותרת זהה'};
   assert.equal(ctx.sendWeeklyEmail(folder(),d,[{url:a,notifyOnly:true},{url:a,notifyOnly:true},{url:b,notifyOnly:false}],null),true);
   assert.equal(mails.length,1);
-  const controls=buttons(mails[0].htmlBody).filter(x=>x.label==='קבל פרקים');
+  const controls=buttons(mails[0].htmlBody).filter(x=>x.label==='קבל קטלוג פרקים');
   assert.deepEqual(controls.map(x=>new URL('mailto:'+x.uri).searchParams.get('subject')),[a,b]);
 });
 
@@ -590,11 +609,49 @@ test('weekly report lists subscribed channels with no activity in both modes, in
   const rssList=[{url:regular,notifyOnly:false},{url:notify,notifyOnly:true},{url:unknown,notifyOnly:false},{url:active,notifyOnly:true}];
   assert.equal(ctx.sendWeeklyEmail(folder(),d,rssList,null),true);assert.equal(mails.length,1);
   const html=mails[0].htmlBody;
-  assert.equal(html.split('לא נרשמה פעילות בערוץ השבוע.').length-1,3);
+  assert.match(html,/ערוצים ללא פעילות השבוע \(3\)/);
   assert.match(html,/ערוץ שקט רגיל/);assert.match(html,/ערוץ שקט להתראות/);assert.ok(html.includes(unknown));
   assert.match(html,/מצב ההרשמה: שמירה אוטומטית בדרייב/);assert.match(html,/מצב ההרשמה: התראות בלבד/);
   assert.ok(!html.includes('ערוץ שהוסר'));assert.match(html,/פרק חדש — התראות בלבד/);
-  const actions=buttons(html),catalogs=actions.filter(b=>b.label==='קבל פרקים');
+  const actions=buttons(html),catalogs=actions.filter(b=>b.label==='קבל קטלוג פרקים');
   for(const url of [regular,notify,unknown,active])assert.equal(catalogs.filter(b=>new URL('mailto:'+b.uri).searchParams.get('subject')===url).length,1);
   for(const url of [regular,notify,unknown])assert.ok(actions.some(b=>b.label==='הסר'&&new URL('mailto:'+b.uri).searchParams.get('subject')===url));
+});
+
+test('RSS durations normalize at display time and preserve localized labels',()=>{
+  const {ctx}=setup();
+  for(const [input,expected] of [[0,'00:00'],[' 8626 ','2:23:46'],['59.8','01:00'],
+    ['65:01','1:05:01'],['01:02:03','1:02:03'],['12:34','12:34'],['5 דקות','5 דקות']]){
+    assert.equal(ctx.podkiDuration(input),expected);
+  }
+  assert.equal(ctx.podkiDurationHtml(null),'');
+  assert.doesNotMatch(ctx.podkiDurationHtml('<b>'),/<b>/);
+});
+
+test('weekly retry uses the standard episode request with GUID or legacy audio URL',()=>{
+  for(const guid of ['guid-1','']){
+    const {ctx,mails}=setup([xmlItem({guid})]),sys=folder(),q=[];
+    ctx._sysFolder=sys;
+    const url='https://audio.test/1.mp3';
+    ctx._emailsData.weekly.channels[feed]={title:'Channel',rssUrl:feed,items:[
+      {episodeTitle:'Failed',status:'failed',guid,url,duration:'8626'},
+      {episodeTitle:'Saved',status:'success',guid:'ok'},
+      {episodeTitle:'Notification',status:'notification',guid:'notify'}
+    ]};
+    assert.equal(ctx.sendWeeklyEmail(sys,ctx._emailsData,[{url:feed}],null),true);
+    const html=mails[0].htmlBody;
+    assert.match(html,/<span dir="ltr">2:23:46<\/span>/);
+    const actions=buttons(html),retry=actions.filter(b=>b.label==='בקש את הפרק שוב');
+    assert.equal(retry.length,1);
+    assert.equal(actions.filter(b=>b.label==='קבל פרק').length,1);
+    const link=new URL('mailto:'+retry[0].uri);
+    assert.equal(link.pathname,ctx.CTRL_GET_EPISODE);
+    const subject=link.searchParams.get('subject');
+    assert.deepEqual(JSON.parse(subject),{channelUrl:feed,episodeGuid:guid||url});
+    ctx.processGetEpisodeEmail(incoming(subject,[],'retry'),q,[],null,new Date());
+    ctx.podkiPumpJobs(sys,q,null,new Date());
+    assert.equal(q.length,1);
+    assert.equal(q[0].source,'manual');
+    assert.equal(q[0].url,url);
+  }
 });

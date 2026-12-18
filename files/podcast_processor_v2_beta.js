@@ -1219,7 +1219,7 @@ function createLrcFile(folder, baseName, meta) {
     "פרק: " + meta.episodeTitle,
     "תאריך פרסום: " + pd,
     "מגיש: " + (meta.author || ""),
-    "משך הפרק: " + (meta.duration || "")
+    "משך הפרק: " + podkiDuration(meta.duration)
   ];
   if (meta.season)        lines.push("עונה: " + meta.season);
   if (meta.episodeNumber) lines.push("מספר פרק: " + meta.episodeNumber);
@@ -2049,9 +2049,28 @@ function buildSubscriptionButton(title, rssUrl, notifyOnly) {
     ' עבור הערוץ '+title+", יש לשלוח את הודעת המייל הזו.\n\n"+PRIVACY_NOTE,notifyOnly?'#b45309':'#059669');
 }
 
-function buildGetEpisodeButton(channelTitle, episodeTitle, rssUrl, guid) {
+// iTunes durations can be seconds, MM:SS or H:MM:SS. Keep localized labels intact.
+function podkiDuration(value) {
+  var raw = String(value == null ? '' : value).trim();
+  if (!/^\d+(?::\d{1,2}){0,2}(?:\.\d+)?$/.test(raw)) return raw;
+  var seconds = Math.round(raw.split(':').reduce(function(total, part) {
+    return total * 60 + Number(part);
+  }, 0));
+  if (!Number.isSafeInteger(seconds)) return raw;
+  var hours = Math.floor(seconds / 3600);
+  var minutes = Math.floor(seconds / 60) % 60;
+  return (hours ? hours + ':' : '') + ('0' + minutes).slice(-2) + ':' + ('0' + seconds % 60).slice(-2);
+}
+
+function podkiDurationHtml(value) {
+  var duration = podkiDuration(value);
+  if (!duration) return '';
+  return ' · ' + (/^[0-9:]+$/.test(duration) ? '<span dir="ltr">' + duration + '</span>' : escapeHtml(duration));
+}
+
+function buildGetEpisodeButton(channelTitle, episodeTitle, rssUrl, guid, label) {
   if (!rssUrl || !guid) return '';
-  return buildMailtoBtn('קבל פרק', CTRL_GET_EPISODE,
+  return buildMailtoBtn(label || 'קבל פרק', CTRL_GET_EPISODE,
     JSON.stringify({channelUrl:rssUrl,episodeGuid:guid}),
     "כדי לשמור בדרייב את הפרק "+episodeTitle+' מהערוץ '+channelTitle+
     ", יש לשלוח את הודעת המייל הזו. הבקשה לא תשנה את מצב ההרשמה לערוץ.\n\n"+PRIVACY_NOTE);
@@ -2880,7 +2899,7 @@ function podkiQueueEpisode(request,queue) {
     if(cached && podkiUrl(cached.episodeUrl) && (!request.appleTrackId || String(cached.appleTrackId)===String(request.appleTrackId))) episode=cached;
   }
   // Lookup failures are reported by the job notice, never held as pending downloads.
-  if(!episode) return {status:'failed',episodeTitle:request.episodeTitle || request.episodeGuid,
+  if(!episode) return {status:'failed',episodeGuid:request.episodeGuid,episodeTitle:request.episodeTitle || request.episodeGuid,
     channelTitle:request.channelTitle || request.channelUrl,channelUrl:request.channelUrl,
     error:lastError || "הפרק כבר אינו זמין בפיד של הערוץ, ולא נמצאה כתובת אודיו מאומתת באמצעות Apple Podcasts."};
   var existing=queue.filter(function(q){return q.url===episode.episodeUrl;})[0];
@@ -2906,7 +2925,7 @@ function podkiQueueEpisode(request,queue) {
 // Collect separate episode emails into one durable confirmation batch. Once any
 // summary page was sent, keep that batch frozen so retries cannot repeat pages.
 function podkiMergeEpisodeJobs(sysFolder) {
-  var p=podkiState(),jobs=p.jobs.filter(function(j){return j.type==='episodes';});
+  var p=podkiState(),jobs=p.jobs.filter(function(j){return j.type==='episodes' && !j.summaryIndex;});
   if(jobs.length<2)return;
   var batch=jobs[0],resolved=[],pending=[],results=[],ids=[];
   jobs.forEach(function(j){
@@ -2937,7 +2956,7 @@ function podkiPumpJobs(sysFolder,queue,mainFolder,startTime) {
         var failures=job.results.filter(function(r){return r.status==='failed';});
         if(failures.length) {
           var accepted=job.results.filter(function(r){return r.status==='queued' || r.status==='already';}).length;
-          podkiSendNotice({accepted:accepted,errors:failures.map(function(r){return r.episodeTitle+': '+r.error;})});
+          podkiSendNotice({accepted:accepted,errors:failures});
         }
       }else if(job.type==='catalog'){
         sendEpisodeCatalogEmail(job.payload.url,startTime);
@@ -2967,7 +2986,9 @@ function podkiPumpJobs(sysFolder,queue,mainFolder,startTime) {
 function podkiSendNotice(notice) {
   var body="<p>היי, פודקי כאן! 🎧 בדקתי את הבקשה שלך, ויש כמה פרטים שכדאי לשים לב אליהם.</p>"+
     (notice.accepted?'<p>'+notice.accepted+' פעולות תקינות נקלטו ויטופלו בנפרד. מצב ההרשמה לערוצים לא השתנה.</p>':"<p>לא זוהתה פעולה תקינה בחלקים המפורטים כאן, ולכן לא נוספו מהם בקשות חדשות.</p>")+
-    '<ul>'+notice.errors.map(function(e){return '<li>'+escapeHtml(e)+'</li>';}).join('')+'</ul>'+
+    '<ul>'+notice.errors.map(function(e){if (typeof e === 'string') return '<li>'+escapeHtml(e)+'</li>';
+      return '<li>'+escapeHtml(e.episodeTitle+': '+e.error)+' '+
+        buildGetEpisodeButton(e.channelTitle,e.episodeTitle,e.channelUrl,e.episodeGuid,'בקש את הפרק שוב')+'</li>';}).join('')+'</ul>'+
     "<p>כדי לבקש כמה פרקים יחד, יש להוריד קובץ JSON לבחירת פרקים מהקטלוג ולצרף אותו ידנית למייל לכתובת <a dir=\"ltr\" href=\"mailto:"+CTRL_GET_EPISODE+'">'+escapeHtml(CTRL_GET_EPISODE)+'</a>. אפשר להשאיר את הנושא ריק. נושא עם טקסט חופשי מבצע גם חיפוש; כתובת RSS בנושא מבקשת גם קטלוג.</p>';
   podkiSendEmail({to:Session.getEffectiveUser().getEmail(),subject:"⚠️ פודקי — חלק מהבקשה שלך דורש תיקון",htmlBody:_emailWrap("נמצאה בעיה בבקשה שלך",body)});
 }
@@ -3033,7 +3054,7 @@ function podkiSendEpisodeSearch(query,mainFolder) {
       (results.length?'<p>מצאתי '+results.length+" פרקים שאפשר לבקש לשמור בדרייב. בחירת פרק אינה מוסיפה אותך לרשימת המנויים של הערוץ.</p>":"<p>לא מצאתי פרקים עם מספיק מידע כדי לבצע בקשת שמירה. אפשר לנסות שוב עם שם הפרק, שם המגיש או מילות חיפוש אחרות.</p>");
     var blocks=podkiGroupedEpisodeCards(results,function(e){
       var payload={channelUrl:e.channelUrl,episodeGuid:e.episodeGuid,appleTrackId:e.appleTrackId};
-      return '<h3 dir="auto">'+escapeHtml(e.episodeTitle)+'</h3><p>'+escapeHtml(e.pubDate?formatDate(new Date(e.pubDate)):'')+' · '+escapeHtml(e.duration)+'</p>'+
+      return '<h3 dir="auto">'+escapeHtml(e.episodeTitle)+'</h3><p>'+escapeHtml(e.pubDate?formatDate(new Date(e.pubDate)):'')+podkiDurationHtml(e.duration)+'</p>'+
         '<p dir="auto">'+escapeHtml(e.description)+'</p>'+buildMailtoBtn('קבל פרק',CTRL_GET_EPISODE,JSON.stringify(payload),
         "כדי לשמור בדרייב את הפרק "+e.episodeTitle+", יש לשלוח את הודעת המייל הזו. מצב ההרשמה לערוץ לא ישתנה בעקבות הבקשה.\n\n"+PRIVACY_NOTE);
     },mainFolder,intro,'תוצאות חיפוש פרקים');
@@ -3108,17 +3129,18 @@ function sendWeeklyEmail(sysFolder,emailsData,rssList,mainFolder) {
             if(d.rssUrl)active[d.rssUrl]=true;
             rows.push({channelUrl:d.rssUrl || null,channelTitle:title,image:d.image,
               episodeTitle:it.episodeTitle,pubDate:it.pubDate,duration:it.duration,
-              status:it.status,fileUrl:it.fileUrl,error:it.error,guid:it.guid});
+              status:it.status,fileUrl:it.fileUrl,error:it.error,guid:it.guid || it.url});
           });
         });
       });
       var intro="<p>השבוע שלך עם פודקי 🎧: "+counts.success+" פרקים נשמרו בדרייב, "+counts.notification+' פרקים חדשים להתראות בלבד'+(counts.failed?', ו-'+counts.failed+" פרקים לא נשמרו":'')+'.</p>';
       var blocks=podkiGroupedEpisodeCards(rows,function(it){
         return '<p><strong>'+(it.status==='notification'?'🔔 פרק חדש — התראות בלבד':it.status==='success'?"✅ נשמר בדרייב":"❌ שמירת הפרק נכשלה")+'</strong></p>'+
-          '<p dir="auto">'+escapeHtml(it.episodeTitle)+'</p><p>'+escapeHtml(it.pubDate || '')+' · '+escapeHtml(it.duration || '')+'</p>'+
+          '<p dir="auto">'+escapeHtml(it.episodeTitle)+'</p><p>'+escapeHtml(it.pubDate || '')+podkiDurationHtml(it.duration)+'</p>'+
           (it.fileUrl?'<p><a href="'+escapeHtml(it.fileUrl)+'">פתח את הפרק בדרייב</a></p>':'')+
           (it.error?'<p dir="auto">'+escapeHtml(String(it.error).slice(0,1000))+'</p>':'')+
-          (it.status==='notification'?buildGetEpisodeButton(it.channelTitle,it.episodeTitle,it.channelUrl,it.guid):'');
+          (it.status==='failed'?buildGetEpisodeButton(it.channelTitle,it.episodeTitle,it.channelUrl,it.guid,'בקש את הפרק שוב'):
+           it.status==='notification'?buildGetEpisodeButton(it.channelTitle,it.episodeTitle,it.channelUrl,it.guid):'');
       },mainFolder,intro,"הסיכום השבועי שלך");
       var shownInactive=Object.create(null),inactive=[];
       rssList.forEach(function(r){
@@ -3180,7 +3202,7 @@ function sendEpisodeCatalogEmail(channelUrl,startTime) {
   var inline='',inlineFits=true;
   for(var ei=0;ei<feed.episodes.length;ei++){
     var e=feed.episodes[ei];
-    inline+='<div style="border-bottom:1px solid #e2e8f0;padding:10px 0;"><strong dir="auto">'+escapeHtml(e.episodeTitle)+'</strong><p>'+escapeHtml(e.pubDate?formatDate(new Date(e.pubDate)):'')+' · '+escapeHtml(e.duration)+'</p>'+buildGetEpisodeButton(feed.title,e.episodeTitle,feed.url,e.episodeGuid)+'</div>';
+    inline+='<div style="border-bottom:1px solid #e2e8f0;padding:10px 0;"><strong dir="auto">'+escapeHtml(e.episodeTitle)+'</strong><p>'+escapeHtml(e.pubDate?formatDate(new Date(e.pubDate)):'')+podkiDurationHtml(e.duration)+'</p>'+buildGetEpisodeButton(feed.title,e.episodeTitle,feed.url,e.episodeGuid)+'</div>';
     if(podkiBytes(inline)>PODKI_BODY_BYTES){inlineFits=false;break;}
   }
   var body=intro+instructions,attachments=[];
@@ -3202,7 +3224,7 @@ function podkiCatalogHtml(feed) {
   // JSON is data only: escape HTML-significant characters before embedding in a script element.
   var data=JSON.stringify({title:feed.title,url:feed.url,recipient:CTRL_GET_EPISODE,episodes:feed.episodes.map(function(e){return {
     channelUrl:e.channelUrl,episodeGuid:e.episodeGuid,episodeTitle:e.episodeTitle,channelTitle:e.channelTitle,
-    pubDate:e.pubDate,duration:e.duration,description:e.description};})}).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
+    pubDate:e.pubDate,duration:podkiDuration(e.duration),description:e.description};})}).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escapeHtml(feed.title)+' | פודקי</title>'+
     '<style>*{box-sizing:border-box}body{margin:0;background:#eef3fa;color:#183047;font:16px Arial,sans-serif;line-height:1.7}main{max-width:960px;margin:auto;padding:24px}header,.card,.help,.search-panel{background:white;border:1px solid #dbe5f0;border-radius:20px;padding:22px;margin-bottom:14px}header{background:linear-gradient(125deg,#102e55,#165ba6);color:white;box-shadow:0 12px 32px #153f651a}header .muted{color:#d6e6fa}h1{margin:0;font-size:clamp(24px,5vw,36px)}header p{margin:8px 0}input[type=search],select,button,a.action{font:inherit;padding:10px 14px;border:1px solid #b4cce5;border-radius:12px}input[type=search]{width:100%;margin:8px 0 14px;background:#f8faff}button,.action{cursor:pointer;background:#1764c0;color:white;transition:background .15s,box-shadow .15s}button:hover,.action:hover{background:#104d97}button:disabled{opacity:.45;cursor:default}button.secondary{background:white;color:#174f87}button.secondary:hover{background:#eaf3ff}:focus-visible{outline:3px solid #e3a100;outline-offset:3px}.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sticky{position:sticky;bottom:8px;padding:16px;background:#fff;border:1px solid #b4cce5;box-shadow:0 -6px 30px #17324d22;border-radius:18px}.sticky strong{display:block;margin-bottom:8px}.card{transition:border-color .15s,background .15s}.card.selected{border-color:#1764c0;background:#f0f7ff}.card label{display:flex;gap:14px;cursor:pointer;align-items:flex-start}.card label>div{min-width:0;flex:1}.card input{width:23px;height:23px;flex-shrink:0;accent-color:#1764c0;margin-top:5px}.card strong{font-size:19px;overflow-wrap:anywhere}.muted{color:#536b83;font-size:14px}.desc{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}mark{background:#ffe49a;color:#172b41;border-radius:3px;padding:0 2px}.action{display:inline-block;text-decoration:none}.help summary{cursor:pointer;font-weight:bold}.help a{overflow-wrap:anywhere}.empty{text-align:center;padding:40px 16px;color:#536b83}.search-panel>label{font-weight:bold}.filter{display:inline-flex;gap:8px;align-items:center}#count{margin-bottom:0}#notice:empty{display:none}@media(max-width:600px){main{padding:10px}header,.card,.help,.search-panel{padding:16px;border-radius:16px}.tools>*{flex:1}.tools .filter,.tools>select{flex-basis:100%}.sticky{bottom:0;padding:12px}.sticky .tools>*{flex-basis:40%;text-align:center;font-size:14px}.card strong{font-size:17px}}</style></head><body><main>'+
     '<header><h1>הקטלוג שלך עם פודקי 🎧</h1><p>'+escapeHtml(feed.title)+'</p><p class="muted">כל הפרקים הזמינים בפיד בעת יצירת הקטלוג. התיאורים עשויים להיות מקוצרים. אפשר לחפש ולבחור ללא רשת.</p></header>'+
@@ -3285,7 +3307,7 @@ function podkiSendCompletedRequests(sysFolder,queue,mainFolder,startTime) {
       var keys=Object.keys(state.items).filter(function(k){return state.items[k].status==="success";}),rows=keys.map(function(k){return state.items[k];});
       var title="הבקשה הושלמה",intro="<p>"+rows.length+" פרקים שביקשת במפורש נשמרו בדרייב וזמינים להאזנה. 🎧</p><p>אם בקשה כלשהי נכשלה, הודעת השגיאה שלה נשלחת בנפרד.</p>";
       var blocks=podkiGroupedEpisodeCards(rows,function(it){
-        return '<p><strong>✅ נשמר בדרייב</strong></p><p dir="auto">'+escapeHtml(it.episodeTitle)+'</p><p>'+escapeHtml(it.pubDate || '')+' · '+escapeHtml(it.duration || '')+'</p>'+
+        return '<p><strong>✅ נשמר בדרייב</strong></p><p dir="auto">'+escapeHtml(it.episodeTitle)+'</p><p>'+escapeHtml(it.pubDate || '')+podkiDurationHtml(it.duration)+'</p>'+
           (it.fileUrl?'<p><a href="'+escapeHtml(it.fileUrl)+'">פתח את הפרק בדרייב</a></p>':'');
       },mainFolder,intro,title);
       state.delivery={pages:podkiPackBlocks(blocks,intro,title),next:0,items:rows.map(function(it){return {url:it.url,version:it.version};})};
@@ -3761,7 +3783,7 @@ function aiRender(c,doc) {
         else aiFeedInfo(c,b.id);
       } catch(ignore) {}
     }
-    var subtitle=r.type==='ep'?[ch.title,r.date,r.duration].filter(Boolean).join(' · '):'';
+    var subtitle=r.type==='ep'?[ch.title,r.date,podkiDuration(r.duration)].filter(Boolean).join(' · '):'';
     var detail=/Card$/.test(b.type)?r.description||'':'';
     var inner='<p>'+escapeHtml(subtitle)+'</p><p>'+escapeHtml(detail)+'</p>';
     if (r.type==='ep') inner+=buildGetEpisodeButton(ch.title,r.title,ch.url,r.guid);
