@@ -270,6 +270,16 @@
       "selected_score": 5698.0,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/50036764246.json"
+    },
+    {
+      "run_id": "50276899078",
+      "generated_at": "2026-12-18T10:32:46.025229+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000542660689",
+      "selected_title": "גשם, גשם, לך",
+      "selected_score": 4323.35,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/50276899078.json"
     }
   ]
 }

@@ -1263,6 +1263,57 @@
       "base_score": 56.98,
       "total_score": 5698.0,
       "recommended_at": "2026-12-17T10:57:33.584915+00:00"
+    },
+    {
+      "trend": "גשם",
+      "traffic": "2000+",
+      "episode_id": "1000542660689",
+      "title": "גשם, גשם, לך",
+      "podcast": "אחד ביום",
+      "description": "בסוף השבוע האחרון שוב ירד גשם, המון גשם. בחולון, בנתניה ובבת ים הוצפו רחובות שלמים, חניונים, בתים - והכל בתוך דקות. הפעם ב\"אחד ביום\" אנחנו שואלים למה? למה בעצם התשתיות שלנו קורסות כשמגיע הגשם? כתבנו בצפון גיא ורון וד\"ר עמיר גבעתי יספרו מה בכלל קורה כאן - ומה בישראל רק עכשיו מתחילים להבין. \nSee omnystudio.com/listener for privacy information.",
+      "published_at": "2021-11-22T03:30:00Z",
+      "episode_url": "https://podcasts.apple.com/il/podcast/%D7%92%D7%A9%D7%9D-%D7%92%D7%A9%D7%9D-%D7%9C%D7%9A/id1553686409?i=1000542660689&uo=4",
+      "feed_url": "https://www.omnycontent.com/d/playlist/2ee97a4e-8795-4260-9648-accf00a38c6a/ac2da21e-2193-4683-bcb5-accf011076ad/409bad89-c4c2-46cb-b69b-accf01152781/podcast.rss",
+      "episode_guid": "298f0d60-e5a1-4056-ab27-ade8001a5cfb",
+      "audio_url": "https://traffic.omny.fm/d/clips/2ee97a4e-8795-4260-9648-accf00a38c6a/ac2da21e-2193-4683-bcb5-accf011076ad/298f0d60-e5a1-4056-ab27-ade8001a5cfb/audio.mp3?utm_source=Podcast&in_playlist=409bad89-c4c2-46cb-b69b-accf01152781",
+      "duration_ms": 1150000,
+      "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts124/v4/40/14/7f/40147f80-8870-68d4-20a0-40b1a57b98ce/mza_1843607712595016551.jpg/600x600bb.jpg",
+      "relevance": 80.53,
+      "decision_confidence": 0.5693405916715436,
+      "event_currency": 36.24,
+      "release_recency": 0.0,
+      "freshness": 18.12,
+      "popularity": 100.0,
+      "quality": 70.12,
+      "multi_trend": 0.0,
+      "extra_trend_bonus_points": 0.0,
+      "matched_trends": [
+        {
+          "trend": "גשם",
+          "traffic": "2000+",
+          "episode_id": "1000542660689",
+          "title": "גשם, גשם, לך",
+          "podcast": "אחד ביום",
+          "description": "בסוף השבוע האחרון שוב ירד גשם, המון גשם. בחולון, בנתניה ובבת ים הוצפו רחובות שלמים, חניונים, בתים - והכל בתוך דקות. הפעם ב\"אחד ביום\" אנחנו שואלים למה? למה בעצם התשתיות שלנו קורסות כשמגיע הגשם? כתבנו בצפון גיא ורון וד\"ר עמיר גבעתי יספרו מה בכלל קורה כאן - ומה בישראל רק עכשיו מתחילים להבין. \nSee omnystudio.com/listener for privacy information.",
+          "published_at": "2021-11-22T03:30:00Z",
+          "episode_url": "https://podcasts.apple.com/il/podcast/%D7%92%D7%A9%D7%9D-%D7%92%D7%A9%D7%9D-%D7%9C%D7%9A/id1553686409?i=1000542660689&uo=4",
+          "feed_url": "https://www.omnycontent.com/d/playlist/2ee97a4e-8795-4260-9648-accf00a38c6a/ac2da21e-2193-4683-bcb5-accf011076ad/409bad89-c4c2-46cb-b69b-accf01152781/podcast.rss",
+          "episode_guid": "298f0d60-e5a1-4056-ab27-ade8001a5cfb",
+          "audio_url": "https://traffic.omny.fm/d/clips/2ee97a4e-8795-4260-9648-accf00a38c6a/ac2da21e-2193-4683-bcb5-accf011076ad/298f0d60-e5a1-4056-ab27-ade8001a5cfb/audio.mp3?utm_source=Podcast&in_playlist=409bad89-c4c2-46cb-b69b-accf01152781",
+          "duration_ms": 1150000,
+          "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts124/v4/40/14/7f/40147f80-8870-68d4-20a0-40b1a57b98ce/mza_1843607712595016551.jpg/600x600bb.jpg",
+          "relevance": 80.53,
+          "decision_confidence": 0.5693405916715436,
+          "event_currency": 36.24,
+          "release_recency": 0.0,
+          "freshness": 18.12,
+          "popularity": 100.0
+        }
+      ],
+      "repetition_penalty": 0.0,
+      "base_score": 43.23,
+      "total_score": 4323.35,
+      "recommended_at": "2026-12-18T10:32:46.025229+00:00"
     }
   ]
 }
