@@ -280,6 +280,16 @@
       "selected_score": 4323.35,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/50276899078.json"
+    },
+    {
+      "run_id": "50473819160",
+      "generated_at": "2026-12-19T10:01:45.141722+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000805272848",
+      "selected_title": "דמי ניהול, מדדים וגירעון אקטוארי | מנכ״ל מנורה פנסיה איל אליה",
+      "selected_score": 6499.55,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/50473819160.json"
     }
   ]
 }
