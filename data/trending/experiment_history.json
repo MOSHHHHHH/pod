@@ -290,6 +290,16 @@
       "selected_score": 6499.55,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/50473819160.json"
+    },
+    {
+      "run_id": "50611407140",
+      "generated_at": "2026-12-20T10:08:01.317178+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000808469907",
+      "selected_title": "עוד 20 אלף שקל או זמן עם הילדים? רותם בנימין מתארח בכלוב זהב",
+      "selected_score": 5129.2,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/50611407140.json"
     }
   ]
 }
