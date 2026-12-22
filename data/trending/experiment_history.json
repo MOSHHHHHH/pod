@@ -310,6 +310,16 @@
       "selected_score": 5086.0,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/50793839190.json"
+    },
+    {
+      "run_id": "51047289021",
+      "generated_at": "2026-12-22T11:35:49.583230+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000676362262",
+      "selected_title": "איך מנהלים את הקריאייטיב של פיקוד העורף כשאתה מפונה מהצפון? פרק בונוס עם יובל פרחי",
+      "selected_score": 4535.25,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/51047289021.json"
     }
   ]
 }
