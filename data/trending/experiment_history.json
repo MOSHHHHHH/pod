@@ -320,6 +320,16 @@
       "selected_score": 4535.25,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/51047289021.json"
+    },
+    {
+      "run_id": "51320900798",
+      "generated_at": "2026-12-23T11:28:14.883535+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000806053730",
+      "selected_title": "גזרות המס החדשות של רשות המיסים | עם טלי ירון אלדר, מנהלת רשות המיסים לשעבר",
+      "selected_score": 5992.95,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/51320900798.json"
     }
   ]
 }
