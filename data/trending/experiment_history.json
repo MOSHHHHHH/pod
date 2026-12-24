@@ -330,6 +330,16 @@
       "selected_score": 5992.95,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/51320900798.json"
+    },
+    {
+      "run_id": "51575378988",
+      "generated_at": "2026-12-24T11:28:13.101807+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000803431633",
+      "selected_title": "#1071 רותם אורג-קליסקי | \"לאבד את אמריקה זה איום קיומי\" - האם ישראל מאבדת את ארצות הברית?",
+      "selected_score": 5465.55,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/51575378988.json"
     }
   ]
 }
