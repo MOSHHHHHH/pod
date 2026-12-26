@@ -1671,6 +1671,57 @@
       "base_score": 60.39,
       "total_score": 6038.7,
       "recommended_at": "2026-12-25T11:30:53.480266+00:00"
+    },
+    {
+      "trend": "גדי איזנקוט",
+      "traffic": "2000+",
+      "episode_id": "1000807437208",
+      "title": "פרק 149: אסטרטגיית השקרים של גדי איזנקוט",
+      "podcast": "אידיוטים שימושיים הפודקאסט של עקיבא ביגמן",
+      "description": "בפרק הזה אני מפרק באופן שיטתי את השקרים של קמפיין איזנקוט ומסביר כיצד הם הונו את דעת הקהל של הימין-מרכז במטרה להקים ממשלת רק-לא-ביבי. מה הלקחים שהימין צריך ללמוד מכאן וכיצד אפשר לנצח ולחזור לשלטון? \nהאזנה נעימה! \nהצטרפו לקהילת המנויים שלנו, התשובה היחידה לדורסנות השמאל: https://tinyurl.com/bcdd3pz9",
+      "published_at": "2026-12-14T05:00:00Z",
+      "episode_url": "https://podcasts.apple.com/il/podcast/%D7%A4%D7%A8%D7%A7-149-%D7%90%D7%A1%D7%98%D7%A8%D7%98%D7%92%D7%99%D7%99%D7%AA-%D7%94%D7%A9%D7%A7%D7%A8%D7%99%D7%9D-%D7%A9%D7%9C-%D7%92%D7%93%D7%99-%D7%90%D7%99%D7%96%D7%A0%D7%A7%D7%95%D7%98/id1408134446?i=1000807437208&uo=4",
+      "feed_url": "https://feeds.captivate.fm/akivabigman/",
+      "episode_guid": "3223e665-29c9-42cc-8792-e70c45213e7c",
+      "audio_url": "https://episodes.captivate.fm/episode/3223e665-29c9-42cc-8792-e70c45213e7c.mp3",
+      "duration_ms": 3058000,
+      "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/8d/50/a4/8d50a4e4-6e77-7cbf-3918-251469edb23f/mza_6281608065053528595.jpg/600x600bb.jpg",
+      "relevance": 80.03,
+      "decision_confidence": 0.4915821685630107,
+      "event_currency": 81.7,
+      "release_recency": 75.79,
+      "freshness": 78.75,
+      "popularity": 100.0,
+      "quality": 37.68,
+      "multi_trend": 0.0,
+      "extra_trend_bonus_points": 0.0,
+      "matched_trends": [
+        {
+          "trend": "גדי איזנקוט",
+          "traffic": "2000+",
+          "episode_id": "1000807437208",
+          "title": "פרק 149: אסטרטגיית השקרים של גדי איזנקוט",
+          "podcast": "אידיוטים שימושיים הפודקאסט של עקיבא ביגמן",
+          "description": "בפרק הזה אני מפרק באופן שיטתי את השקרים של קמפיין איזנקוט ומסביר כיצד הם הונו את דעת הקהל של הימין-מרכז במטרה להקים ממשלת רק-לא-ביבי. מה הלקחים שהימין צריך ללמוד מכאן וכיצד אפשר לנצח ולחזור לשלטון? \nהאזנה נעימה! \nהצטרפו לקהילת המנויים שלנו, התשובה היחידה לדורסנות השמאל: https://tinyurl.com/bcdd3pz9",
+          "published_at": "2026-12-14T05:00:00Z",
+          "episode_url": "https://podcasts.apple.com/il/podcast/%D7%A4%D7%A8%D7%A7-149-%D7%90%D7%A1%D7%98%D7%A8%D7%98%D7%92%D7%99%D7%99%D7%AA-%D7%94%D7%A9%D7%A7%D7%A8%D7%99%D7%9D-%D7%A9%D7%9C-%D7%92%D7%93%D7%99-%D7%90%D7%99%D7%96%D7%A0%D7%A7%D7%95%D7%98/id1408134446?i=1000807437208&uo=4",
+          "feed_url": "https://feeds.captivate.fm/akivabigman/",
+          "episode_guid": "3223e665-29c9-42cc-8792-e70c45213e7c",
+          "audio_url": "https://episodes.captivate.fm/episode/3223e665-29c9-42cc-8792-e70c45213e7c.mp3",
+          "duration_ms": 3058000,
+          "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/8d/50/a4/8d50a4e4-6e77-7cbf-3918-251469edb23f/mza_6281608065053528595.jpg/600x600bb.jpg",
+          "relevance": 80.03,
+          "decision_confidence": 0.4915821685630107,
+          "event_currency": 81.7,
+          "release_recency": 75.79,
+          "freshness": 78.75,
+          "popularity": 100.0
+        }
+      ],
+      "repetition_penalty": 0.0,
+      "base_score": 53.35,
+      "total_score": 5335.0,
+      "recommended_at": "2026-12-26T10:58:21.404881+00:00"
     }
   ]
 }

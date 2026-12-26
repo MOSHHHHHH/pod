@@ -350,6 +350,16 @@
       "selected_score": 6038.7,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/51778150560.json"
+    },
+    {
+      "run_id": "51937870810",
+      "generated_at": "2026-12-26T10:58:21.404881+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000807437208",
+      "selected_title": "פרק 149: אסטרטגיית השקרים של גדי איזנקוט",
+      "selected_score": 5335.0,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/51937870810.json"
     }
   ]
 }
