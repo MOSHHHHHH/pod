@@ -360,6 +360,16 @@
       "selected_score": 5335.0,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/51937870810.json"
+    },
+    {
+      "run_id": "52099491325",
+      "generated_at": "2026-12-27T11:09:31.593638+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000699814752",
+      "selected_title": "שב\"כ תחת אש- עו\"ד אלי בכר לשעבר היועמ\"ש של השב\"כ  [עושים פוליטיקה]",
+      "selected_score": 4983.75,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/52099491325.json"
     }
   ]
 }
