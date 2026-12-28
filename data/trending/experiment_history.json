@@ -370,6 +370,16 @@
       "selected_score": 4983.75,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/52099491325.json"
+    },
+    {
+      "run_id": "52300907898",
+      "generated_at": "2026-12-28T13:05:51.695139+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000802625198",
+      "selected_title": "פרק 99 - מסערת יוני חג'ג' ועד לאמון הציבור עם יו\"ר לשכת עורכי הדין עמית בכר",
+      "selected_score": 6014.75,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/52300907898.json"
     }
   ]
 }
