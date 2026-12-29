@@ -380,6 +380,16 @@
       "selected_score": 6014.75,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/52300907898.json"
+    },
+    {
+      "run_id": "52521082250",
+      "generated_at": "2026-12-29T12:31:28.148104+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000809918804",
+      "selected_title": "טל גלבוע חושפת את מה שלא סיפרה לנתניהו על ניצן אלון: \"פחדתי כל כך\"",
+      "selected_score": 5951.55,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/52521082250.json"
     }
   ]
 }
