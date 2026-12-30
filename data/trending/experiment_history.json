@@ -390,6 +390,16 @@
       "selected_score": 5951.55,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/52521082250.json"
+    },
+    {
+      "run_id": "52744249178",
+      "generated_at": "2026-12-30T11:52:36.976104+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000693413045",
+      "selected_title": "עידן בן אבו, סוכן שחקנים מדבר על עתיד המיוצגים שלו דור תורג'מן, גבי קניקובסקי וחתימת פיינגולד ב MLS, יום רביעי, 12 בפברואר, 2025",
+      "selected_score": 4118.7,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/52744249178.json"
     }
   ]
 }

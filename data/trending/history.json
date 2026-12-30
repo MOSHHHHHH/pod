@@ -1875,6 +1875,57 @@
       "base_score": 59.52,
       "total_score": 5951.55,
       "recommended_at": "2026-12-29T12:31:28.148104+00:00"
+    },
+    {
+      "trend": "גבי קניקובסקי",
+      "traffic": "1000+",
+      "episode_id": "1000693413045",
+      "title": "עידן בן אבו, סוכן שחקנים מדבר על עתיד המיוצגים שלו דור תורג'מן, גבי קניקובסקי וחתימת פיינגולד ב MLS, יום רביעי, 12 בפברואר, 2025",
+      "podcast": "סול פוד - פודקאסט המוזיקה השחורה של רדיו תל אביב",
+      "description": "בן אבו: ''לא יודע אם קניקובסקי יישאר בקיץ, החלטה שלו. תורג'מן? יש התעניינות, בסוף העונה יחליט ודברים יתבשלו. שחקן נוסף יגיע ל MLS''",
+      "published_at": "2025-02-12T17:52:00Z",
+      "episode_url": "https://podcasts.apple.com/il/podcast/%D7%A2%D7%99%D7%93%D7%9F-%D7%91%D7%9F-%D7%90%D7%91%D7%95-%D7%A1%D7%95%D7%9B%D7%9F-%D7%A9%D7%97%D7%A7%D7%A0%D7%99%D7%9D-%D7%9E%D7%93%D7%91%D7%A8-%D7%A2%D7%9C-%D7%A2%D7%AA%D7%99%D7%93-%D7%94%D7%9E%D7%99%D7%95%D7%A6%D7%92%D7%99%D7%9D-%D7%A9%D7%9C%D7%95-%D7%93%D7%95%D7%A8/id1290210945?i=1000693413045&uo=4",
+      "feed_url": "https://www1.nobexpartners.com/getfeed.ashx?id=46434&list=SOUL",
+      "episode_guid": "67acdfc089319925648a42b6",
+      "audio_url": "https://www1.nobexpartners.com/ODItem.aspx?id=67acdfc089319925648a42b6.46434.a.mp3",
+      "duration_ms": 811000,
+      "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts125/v4/a3/81/a7/a381a763-f44d-2288-c4d8-6753b69d2efe/mza_11467261338903203447.jpg/600x600bb.jpg",
+      "relevance": 84.99,
+      "decision_confidence": 0.6181367036600792,
+      "event_currency": 19.32,
+      "release_recency": 0.0,
+      "freshness": 9.66,
+      "popularity": 100.0,
+      "quality": 60.17,
+      "multi_trend": 0.0,
+      "extra_trend_bonus_points": 0.0,
+      "matched_trends": [
+        {
+          "trend": "גבי קניקובסקי",
+          "traffic": "1000+",
+          "episode_id": "1000693413045",
+          "title": "עידן בן אבו, סוכן שחקנים מדבר על עתיד המיוצגים שלו דור תורג'מן, גבי קניקובסקי וחתימת פיינגולד ב MLS, יום רביעי, 12 בפברואר, 2025",
+          "podcast": "סול פוד - פודקאסט המוזיקה השחורה של רדיו תל אביב",
+          "description": "בן אבו: ''לא יודע אם קניקובסקי יישאר בקיץ, החלטה שלו. תורג'מן? יש התעניינות, בסוף העונה יחליט ודברים יתבשלו. שחקן נוסף יגיע ל MLS''",
+          "published_at": "2025-02-12T17:52:00Z",
+          "episode_url": "https://podcasts.apple.com/il/podcast/%D7%A2%D7%99%D7%93%D7%9F-%D7%91%D7%9F-%D7%90%D7%91%D7%95-%D7%A1%D7%95%D7%9B%D7%9F-%D7%A9%D7%97%D7%A7%D7%A0%D7%99%D7%9D-%D7%9E%D7%93%D7%91%D7%A8-%D7%A2%D7%9C-%D7%A2%D7%AA%D7%99%D7%93-%D7%94%D7%9E%D7%99%D7%95%D7%A6%D7%92%D7%99%D7%9D-%D7%A9%D7%9C%D7%95-%D7%93%D7%95%D7%A8/id1290210945?i=1000693413045&uo=4",
+          "feed_url": "https://www1.nobexpartners.com/getfeed.ashx?id=46434&list=SOUL",
+          "episode_guid": "67acdfc089319925648a42b6",
+          "audio_url": "https://www1.nobexpartners.com/ODItem.aspx?id=67acdfc089319925648a42b6.46434.a.mp3",
+          "duration_ms": 811000,
+          "image_url": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts125/v4/a3/81/a7/a381a763-f44d-2288-c4d8-6753b69d2efe/mza_11467261338903203447.jpg/600x600bb.jpg",
+          "relevance": 84.99,
+          "decision_confidence": 0.6181367036600792,
+          "event_currency": 19.32,
+          "release_recency": 0.0,
+          "freshness": 9.66,
+          "popularity": 100.0
+        }
+      ],
+      "repetition_penalty": 0.0,
+      "base_score": 41.19,
+      "total_score": 4118.7,
+      "recommended_at": "2026-12-30T11:52:36.976104+00:00"
     }
   ]
 }
