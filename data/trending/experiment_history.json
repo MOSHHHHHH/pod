@@ -400,6 +400,16 @@
       "selected_score": 4118.7,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/52744249178.json"
+    },
+    {
+      "run_id": "52963295007",
+      "generated_at": "2026-12-31T12:19:06.226624+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000807573764",
+      "selected_title": "הנחה של 5% על נדלן זה מספיק? בטקסס ממש לא | פרק 130 - השקעה טובה",
+      "selected_score": 6230.0,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/52963295007.json"
     }
   ]
 }
