@@ -410,6 +410,16 @@
       "selected_score": 6230.0,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/52963295007.json"
+    },
+    {
+      "run_id": "53140612168",
+      "generated_at": "2027-01-01T12:47:57.696408+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000809959691",
+      "selected_title": "נגיד בנק ישראל לשעבר מסביר מדוע לדעתו אמיר ירון פרש – ומי צריך להיות הנגיד הבא",
+      "selected_score": 6594.9,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/53140612168.json"
     }
   ]
 }
