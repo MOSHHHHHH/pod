@@ -420,6 +420,16 @@
       "selected_score": 6594.9,
       "scenarios": 29,
       "archive_path": "data/trending/experiments/53140612168.json"
+    },
+    {
+      "run_id": "53291021499",
+      "generated_at": "2027-01-02T11:29:08.995838+00:00",
+      "selected_scenario": "balanced",
+      "selected_episode_id": "1000735937922",
+      "selected_title": "אושר כהן - #336",
+      "selected_score": 5046.25,
+      "scenarios": 29,
+      "archive_path": "data/trending/experiments/53291021499.json"
     }
   ]
 }
